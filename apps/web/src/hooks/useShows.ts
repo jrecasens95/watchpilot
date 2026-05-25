@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { getShows } from "../services/api";
+import { getShows } from "../services/showService";
 
 export function useShows() {
   return useQuery({

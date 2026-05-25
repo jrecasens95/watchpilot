@@ -22,6 +22,7 @@ import (
 	"watchpilot/internal/platform/config"
 	database "watchpilot/internal/platform/database"
 	plexclient "watchpilot/internal/platform/plex"
+	showrecommendations "watchpilot/internal/recommendations/shows"
 	tautulliclient "watchpilot/internal/tautulli"
 )
 
@@ -53,9 +54,10 @@ func New() (*fiber.App, error) {
 	plex := plexclient.NewClient(config.Current.PlexURL, config.Current.PlexToken)
 	tautulli := tautulliclient.NewClient(config.Current.TautulliURL, config.Current.TautulliAPIKey)
 	analytics := analyticsengine.NewService(analyticsRepository, movies, shows, tautulli)
-	recommendations := recommendationsservice.New(movies, analytics, feedbackRepository)
+	recommendations := recommendationsservice.New(movies, shows, analytics, feedbackRepository)
+	showRecommendations := showrecommendations.New(shows, recommendations)
 	ollamaClient := ollama.NewClient(config.Current.OllamaURL, config.Current.OllamaModel)
-	aiService := ai.NewService(analytics, recommendations, ollamaClient)
+	aiService := ai.NewService(analytics, recommendations, showRecommendations, ollamaClient)
 
 	app := fiber.New()
 	app.Use(logger.New())
@@ -71,7 +73,7 @@ func New() (*fiber.App, error) {
 	movieshttp.RegisterRoutes(app, movies)
 	showshttp.RegisterRoutes(app, shows)
 	analyticshttp.RegisterRoutes(app, analytics)
-	recommendationshttp.RegisterRoutes(app, recommendations)
+	recommendationshttp.RegisterRoutes(app, recommendations, showRecommendations)
 	aihttp.RegisterRoutes(app, aiService, ollamaClient)
 
 	return app, nil

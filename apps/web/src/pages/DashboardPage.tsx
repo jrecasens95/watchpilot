@@ -28,12 +28,12 @@ export function DashboardPage() {
   const shows = showsQuery.data ?? [];
   const watchedMovies = movies.filter((movie) => movie.watched).length;
   const pendingMovies = movies.length - watchedMovies;
-  const pendingEpisodes = shows.reduce((sum, show) => sum + show.unwatchedEpisodeCount, 0);
-  const activeShows = shows.filter((show) => !show.watched && show.unwatchedEpisodeCount > 0).length;
+  const pendingEpisodes = shows.reduce((sum, show) => sum + show.unwatchedEpisodes, 0);
+  const activeShows = shows.filter((show) => show.status === "in_progress" && show.unwatchedEpisodes > 0).length;
   const mainRecommendation = recommendationsQuery.data?.[0];
   const nextShow = [...shows]
-    .filter((show) => show.unwatchedEpisodeCount > 0)
-    .sort((a, b) => b.rating - a.rating || b.unwatchedEpisodeCount - a.unwatchedEpisodeCount)[0];
+    .filter((show) => show.unwatchedEpisodes > 0)
+    .sort((a, b) => b.rating - a.rating || a.unwatchedEpisodes - b.unwatchedEpisodes)[0];
 
   return (
     <div className="space-y-8">
@@ -114,7 +114,7 @@ export function DashboardPage() {
                   {nextShow.year || "Sin año"} · {nextShow.seasonCount || 0} temporadas
                 </p>
                 <h3 className="mt-2 text-2xl font-semibold text-white">{nextShow.title}</h3>
-                <p className="mt-3 text-sm text-cyan-200">{nextShow.unwatchedEpisodeCount} episodios pendientes</p>
+                <p className="mt-3 text-sm text-cyan-200">{nextShow.unwatchedEpisodes} episodios pendientes</p>
                 <p className="mt-3 line-clamp-4 text-sm leading-6 text-slate-300">
                   {nextShow.summary || "Sin resumen disponible."}
                 </p>

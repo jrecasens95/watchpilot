@@ -2,12 +2,15 @@ import { Check, CheckCircle2, Clock, EyeOff, Star, ThumbsDown, ThumbsUp } from "
 import { formatDuration } from "../../services/formatters";
 import type { AiRecommendation } from "../../services/aiService";
 import type { RecommendationFeedbackAction } from "../../services/feedbackService";
-import type { Movie } from "../../types";
+import type { Movie, Show } from "../../types";
 import { MoviePoster } from "../MoviePoster";
+import { NextEpisodeBadge } from "../shows/NextEpisodeBadge";
+import { ShowProgressBar } from "../shows/ShowProgressBar";
 
 type AiRecommendationCardProps = {
   recommendation: AiRecommendation;
   movie?: Movie;
+  show?: Show;
   selected?: boolean;
   hidden?: boolean;
   pendingAction?: RecommendationFeedbackAction;
@@ -19,6 +22,13 @@ const confidenceLabel: Record<AiRecommendation["confidence"], string> = {
   high: "Alta",
   medium: "Media",
   low: "Baja"
+};
+
+const statusLabel: Record<Show["status"], string> = {
+  not_started: "No empezada",
+  in_progress: "En curso",
+  completed: "Completada",
+  abandoned: "Abandonada"
 };
 
 const feedbackButtons: Array<{
@@ -38,6 +48,7 @@ const feedbackButtons: Array<{
 export function AiRecommendationCard({
   recommendation,
   movie,
+  show,
   selected = false,
   hidden = false,
   pendingAction,
@@ -48,13 +59,14 @@ export function AiRecommendationCard({
     return null;
   }
 
-  const title = movie?.title ?? recommendation.title;
-  const year = movie?.year ?? recommendation.year;
-  const genres = movie?.genres ?? [];
+  const title = movie?.title ?? show?.title ?? recommendation.title;
+  const year = movie?.year ?? show?.year ?? recommendation.year;
+  const genres = movie?.genres ?? show?.genres ?? [];
+  const isShow = recommendation.mediaType === "show";
 
   return (
     <article className="grid overflow-hidden rounded-lg border border-slate-800 bg-slate-900/90 shadow-2xl shadow-black/20 md:grid-cols-[200px_1fr]">
-      <MoviePoster src={movie?.posterUrl} title={title} className="h-full min-h-80 w-full" />
+      <MoviePoster src={movie?.posterUrl ?? show?.posterUrl} title={title} className="h-full min-h-80 w-full" />
       <div className="flex min-w-0 flex-col gap-4 p-5">
         <div className="space-y-2">
           <div className="flex flex-wrap items-center gap-2 text-sm text-slate-400">
@@ -66,6 +78,12 @@ export function AiRecommendationCard({
                   <Clock className="h-4 w-4" />
                   {formatDuration(movie.duration)}
                 </span>
+              </>
+            ) : null}
+            {isShow && show?.status ? (
+              <>
+                <span className="h-1 w-1 rounded-full bg-slate-600" />
+                <span>{statusLabel[show.status] ?? show.status}</span>
               </>
             ) : null}
             {movie?.rating ? (
@@ -97,6 +115,16 @@ export function AiRecommendationCard({
         ) : null}
 
         <p className="text-sm leading-6 text-slate-300">{recommendation.reason}</p>
+
+        {isShow && show ? (
+          <div className="space-y-3 rounded-md border border-slate-800 bg-slate-950/40 p-3">
+            <ShowProgressBar watched={show.watchedEpisodes || 0} total={show.totalEpisodes || show.episodeCount || 0} />
+            <NextEpisodeBadge episode={recommendation.nextEpisode} />
+            <p className="text-xs text-slate-400">
+              {show.unwatchedEpisodes} pendientes · duración media {show.averageEpisodeDuration ? formatDuration(show.averageEpisodeDuration) : "N/A"}
+            </p>
+          </div>
+        ) : null}
 
         <div className="mt-auto space-y-3">
           <div className="flex flex-wrap gap-2">

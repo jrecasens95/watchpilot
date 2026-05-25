@@ -9,6 +9,7 @@ import { useRecommendationFeedback } from "../hooks/useRecommendationFeedback";
 import { getMovies } from "../services/api";
 import { askAiRecommendation, getAiStatus, type AiRecommendationPayload } from "../services/aiService";
 import { getFeedbackStats, type RecommendationFeedbackAction } from "../services/feedbackService";
+import { getShows } from "../services/showService";
 
 type ContentType = NonNullable<AiRecommendationPayload["contentType"]>;
 
@@ -17,9 +18,9 @@ export function AiRecommendPage() {
   const [mood, setMood] = useState("");
   const [maxDuration, setMaxDuration] = useState<number | undefined>();
   const [contentType, setContentType] = useState<ContentType>("movie");
-  const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
-  const [hiddenMovieIds, setHiddenMovieIds] = useState<number[]>([]);
-  const [sentFeedback, setSentFeedback] = useState<Record<number, RecommendationFeedbackAction>>({});
+  const [selectedMediaKey, setSelectedMediaKey] = useState<string | null>(null);
+  const [hiddenMediaKeys, setHiddenMediaKeys] = useState<string[]>([]);
+  const [sentFeedback, setSentFeedback] = useState<Record<string, RecommendationFeedbackAction>>({});
 
   const statusQuery = useQuery({
     queryKey: ["ai", "status"],
@@ -30,6 +31,10 @@ export function AiRecommendPage() {
   const moviesQuery = useQuery({
     queryKey: ["movies"],
     queryFn: getMovies
+  });
+  const showsQuery = useQuery({
+    queryKey: ["shows"],
+    queryFn: getShows
   });
 
   const feedbackStatsQuery = useQuery({
@@ -43,8 +48,8 @@ export function AiRecommendPage() {
     mutationKey: ["aiRecommendations"],
     mutationFn: askAiRecommendation,
     onSuccess: () => {
-      setSelectedMovieId(null);
-      setHiddenMovieIds([]);
+      setSelectedMediaKey(null);
+      setHiddenMediaKeys([]);
       setSentFeedback({});
     }
   });
@@ -52,10 +57,13 @@ export function AiRecommendPage() {
   const moviesById = useMemo(() => {
     return new Map((moviesQuery.data ?? []).map((movie) => [movie.id, movie]));
   }, [moviesQuery.data]);
+  const showsById = useMemo(() => {
+    return new Map((showsQuery.data ?? []).map((show) => [show.id, show]));
+  }, [showsQuery.data]);
 
   const isAiUnavailable = statusQuery.isError || statusQuery.data?.available === false;
   const recommendations = recommendationMutation.data?.recommendations.slice(0, 3) ?? [];
-  const visibleRecommendations = recommendations.filter((item) => !hiddenMovieIds.includes(item.movieId));
+  const visibleRecommendations = recommendations.filter((item) => !hiddenMediaKeys.includes(mediaKey(item)));
 
   function handleSubmit() {
     const payload: AiRecommendationPayload = {
@@ -68,23 +76,24 @@ export function AiRecommendPage() {
     recommendationMutation.mutate(payload);
   }
 
-  function handleFeedback(mediaId: number, action: RecommendationFeedbackAction) {
+  function handleFeedback(mediaId: number, mediaType: "movie" | "show", action: RecommendationFeedbackAction) {
+    const key = `${mediaType}:${mediaId}`;
     feedbackMutation.mutate(
       {
         mediaId,
-        mediaType: "movie",
+        mediaType,
         action,
         context: context.trim() || undefined,
         mood: mood || undefined
       },
       {
         onSuccess: () => {
-          setSentFeedback((current) => ({ ...current, [mediaId]: action }));
+          setSentFeedback((current) => ({ ...current, [key]: action }));
           if (action === "want_to_watch") {
-            setSelectedMovieId(mediaId);
+            setSelectedMediaKey(key);
           }
           if (action === "hide") {
-            setHiddenMovieIds((current) => (current.includes(mediaId) ? current : [...current, mediaId]));
+            setHiddenMediaKeys((current) => (current.includes(key) ? current : [...current, key]));
           }
         }
       }
@@ -210,14 +219,15 @@ export function AiRecommendPage() {
           <div className="grid gap-5">
             {recommendations.map((recommendation) => (
               <AiRecommendationCard
-                key={recommendation.movieId}
+                key={mediaKey(recommendation)}
                 recommendation={recommendation}
-                movie={moviesById.get(recommendation.movieId)}
-                selected={selectedMovieId === recommendation.movieId}
-                hidden={hiddenMovieIds.includes(recommendation.movieId)}
-                pendingAction={pendingFeedback?.mediaId === recommendation.movieId ? pendingFeedback.action : undefined}
-                sentAction={sentFeedback[recommendation.movieId]}
-                onFeedback={(action) => handleFeedback(recommendation.movieId, action)}
+                movie={recommendation.movieId ? moviesById.get(recommendation.movieId) : undefined}
+                show={showsById.get(recommendation.showId ?? recommendation.mediaId)}
+                selected={selectedMediaKey === mediaKey(recommendation)}
+                hidden={hiddenMediaKeys.includes(mediaKey(recommendation))}
+                pendingAction={pendingFeedback?.mediaId === recommendation.mediaId ? pendingFeedback.action : undefined}
+                sentAction={sentFeedback[mediaKey(recommendation)]}
+                onFeedback={(action) => handleFeedback(recommendation.mediaId, recommendation.mediaType, action)}
               />
             ))}
           </div>
@@ -226,4 +236,8 @@ export function AiRecommendPage() {
 
     </div>
   );
+}
+
+function mediaKey(recommendation: { mediaType: "movie" | "show"; mediaId: number; movieId?: number }) {
+  return `${recommendation.mediaType}:${recommendation.mediaId || recommendation.movieId}`;
 }

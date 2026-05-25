@@ -11,6 +11,7 @@ import (
 	moviedomain "watchpilot/internal/features/movies/domain"
 	recommendationsservice "watchpilot/internal/features/recommendations/service"
 	"watchpilot/internal/ollama"
+	showrecommendations "watchpilot/internal/recommendations/shows"
 )
 
 const (
@@ -33,11 +34,17 @@ type Response struct {
 }
 
 type Recommendation struct {
-	MovieID    uint   `json:"movieId"`
-	Title      string `json:"title"`
-	Year       int    `json:"year"`
-	Reason     string `json:"reason"`
-	Confidence string `json:"confidence"`
+	MediaID     uint                             `json:"mediaId"`
+	MediaType   string                           `json:"mediaType"`
+	MovieID     uint                             `json:"movieId,omitempty"`
+	ShowID      uint                             `json:"showId,omitempty"`
+	Title       string                           `json:"title"`
+	Year        int                              `json:"year"`
+	Reason      string                           `json:"reason"`
+	Confidence  string                           `json:"confidence"`
+	Status      string                           `json:"status,omitempty"`
+	NextEpisode *showrecommendations.EpisodeInfo `json:"nextEpisode,omitempty"`
+	Progress    *showrecommendations.Progress    `json:"progress,omitempty"`
 }
 
 type AnalyticsService interface {
@@ -49,33 +56,48 @@ type RecommendationsService interface {
 	FeedbackSummary(userID string) (recommendationsservice.FeedbackSummary, error)
 }
 
+type ShowRecommendationsService interface {
+	Recommend(filters showrecommendations.Filters) (showrecommendations.Response, error)
+}
+
 type OllamaClient interface {
 	Chat(messages []ollama.ChatMessage) (string, error)
 	Model() string
 }
 
 type Service struct {
-	analytics       AnalyticsService
-	recommendations RecommendationsService
-	ollama          OllamaClient
+	analytics           AnalyticsService
+	recommendations     RecommendationsService
+	showRecommendations ShowRecommendationsService
+	ollama              OllamaClient
 }
 
 type candidate struct {
-	MovieID  uint     `json:"movieId"`
-	Title    string   `json:"title"`
-	Year     int      `json:"year"`
-	Duration int      `json:"duration"`
-	Genres   []string `json:"genres"`
-	Summary  string   `json:"summary"`
-	Score    int      `json:"score"`
-	Reasons  []string `json:"reasons"`
+	MediaID                uint                             `json:"mediaId"`
+	MediaType              string                           `json:"mediaType"`
+	MovieID                uint                             `json:"movieId,omitempty"`
+	ShowID                 uint                             `json:"showId,omitempty"`
+	Title                  string                           `json:"title"`
+	Year                   int                              `json:"year"`
+	Duration               int                              `json:"duration,omitempty"`
+	Genres                 []string                         `json:"genres,omitempty"`
+	Summary                string                           `json:"summary,omitempty"`
+	Score                  int                              `json:"score"`
+	Reasons                []string                         `json:"reasons"`
+	Status                 string                           `json:"status,omitempty"`
+	WatchedEpisodes        int                              `json:"watchedEpisodes,omitempty"`
+	UnwatchedEpisodes      int                              `json:"unwatchedEpisodes,omitempty"`
+	TotalEpisodes          int                              `json:"totalEpisodes,omitempty"`
+	AverageEpisodeDuration int                              `json:"averageEpisodeDuration,omitempty"`
+	NextEpisode            *showrecommendations.EpisodeInfo `json:"nextEpisode,omitempty"`
 }
 
-func NewService(analytics AnalyticsService, recommendations RecommendationsService, ollama OllamaClient) *Service {
+func NewService(analytics AnalyticsService, recommendations RecommendationsService, showRecommendations ShowRecommendationsService, ollama OllamaClient) *Service {
 	return &Service{
-		analytics:       analytics,
-		recommendations: recommendations,
-		ollama:          ollama,
+		analytics:           analytics,
+		recommendations:     recommendations,
+		showRecommendations: showRecommendations,
+		ollama:              ollama,
 	}
 }
 
@@ -87,19 +109,21 @@ func (s *Service) Recommend(request Request) (Response, error) {
 		return Response{}, err
 	}
 
-	smart, err := s.recommendations.Smart(defaultUserID, defaultCandidateMax)
-	if err != nil {
-		return Response{}, err
-	}
 	feedbackSummary, err := s.recommendations.FeedbackSummary(defaultUserID)
 	if err != nil {
 		return Response{}, err
 	}
 
-	candidates := filterCandidates(smart, request)
+	candidates, message, err := s.candidatesFor(request)
+	if err != nil {
+		return Response{}, err
+	}
 	if len(candidates) == 0 {
+		if message == "" {
+			message = "No hay candidatos suficientes en la biblioteca para esos filtros. Prueba a relajar la duracion, generos o titulos a evitar."
+		}
 		return Response{
-			Message:         "No hay candidatos suficientes en la biblioteca para esos filtros. Prueba a relajar la duracion, generos o titulos a evitar.",
+			Message:         message,
 			Recommendations: []Recommendation{},
 		}, nil
 	}
@@ -149,11 +173,12 @@ func buildMessages(request Request, profile analytics.Profile, candidates []cand
 		NeverSendRule: "Los contenidos ocultos por feedback ya han sido excluidos de candidates y nunca deben recomendarse.",
 		Rules: []string{
 			"Elige como maximo 3 recomendaciones.",
-			"Solo puedes elegir movieId presentes en candidates.",
+			"Solo puedes elegir mediaId presentes en candidates.",
 			"No inventes peliculas, series, IDs, anos ni titulos.",
+			"Si request.contentType es show, recomienda solo series de candidates y usa su progreso, estado y nextEpisode.",
 			"Usa feedback.recentFeedback, feedback.mostLikedGenres y feedback.mostDislikedGenres para ajustar el criterio.",
 			"Responde solo un objeto JSON valido, sin markdown, sin explicaciones y sin texto antes o despues.",
-			"El objeto JSON debe tener exactamente esta forma: {\"message\":\"texto\",\"recommendations\":[{\"movieId\":123,\"reason\":\"texto\",\"confidence\":\"high\"}]}",
+			"El objeto JSON debe tener exactamente esta forma: {\"message\":\"texto\",\"recommendations\":[{\"mediaId\":123,\"mediaType\":\"movie\",\"reason\":\"texto\",\"confidence\":\"high\"}]}",
 			"Cada confidence debe ser high, medium o low.",
 		},
 	}
@@ -162,7 +187,7 @@ func buildMessages(request Request, profile analytics.Profile, candidates []cand
 	return []ollama.ChatMessage{
 		{
 			Role:    "system",
-			Content: "Eres WatchPilot, un recomendador local de peliculas. Responde en espanol, con criterio conversacional y estricto apego a la biblioteca enviada. Tu salida debe ser solo JSON valido.",
+			Content: "Eres WatchPilot, un recomendador local de peliculas y series de una biblioteca Plex. Responde en espanol, con criterio conversacional y estricto apego a la biblioteca enviada. Tu salida debe ser solo JSON valido.",
 		},
 		{
 			Role:    "user",
@@ -182,7 +207,32 @@ type profileForAI struct {
 	WatchSessionCount  int      `json:"watchSessionCount"`
 }
 
-func filterCandidates(recommendations []recommendationsservice.SmartRecommendation, request Request) []candidate {
+func (s *Service) candidatesFor(request Request) ([]candidate, string, error) {
+	if request.ContentType == "show" {
+		if s.showRecommendations == nil {
+			return nil, "El recomendador de series no esta configurado.", nil
+		}
+		response, err := s.showRecommendations.Recommend(showrecommendations.Filters{
+			Mood:               request.Mood,
+			MaxEpisodeDuration: request.MaxDuration,
+			Genres:             request.Genres,
+			Limit:              defaultCandidateMax,
+			UserID:             defaultUserID,
+		})
+		if err != nil {
+			return nil, "", err
+		}
+		return filterShowCandidates(response.Recommendations, request), response.Message, nil
+	}
+
+	smart, err := s.recommendations.Smart(defaultUserID, defaultCandidateMax)
+	if err != nil {
+		return nil, "", err
+	}
+	return filterMovieCandidates(smart, request), "", nil
+}
+
+func filterMovieCandidates(recommendations []recommendationsservice.SmartRecommendation, request Request) []candidate {
 	maxDuration := normalizeDuration(request.MaxDuration)
 	genres := normalizeStrings(request.Genres)
 	avoid := normalizeStrings(request.Avoid)
@@ -201,14 +251,49 @@ func filterCandidates(recommendations []recommendationsservice.SmartRecommendati
 		}
 
 		candidates = append(candidates, candidate{
-			MovieID:  movie.ID,
-			Title:    movie.Title,
-			Year:     movie.Year,
-			Duration: durationMinutes(movie.Duration),
-			Genres:   []string(movie.Genres),
-			Summary:  truncate(movie.Summary, 420),
-			Score:    recommendation.Score,
-			Reasons:  recommendation.Reasons,
+			MediaID:   movie.ID,
+			MediaType: "movie",
+			MovieID:   movie.ID,
+			Title:     movie.Title,
+			Year:      movie.Year,
+			Duration:  durationMinutes(movie.Duration),
+			Genres:    []string(movie.Genres),
+			Summary:   truncate(movie.Summary, 420),
+			Score:     recommendation.Score,
+			Reasons:   recommendation.Reasons,
+		})
+	}
+
+	return candidates
+}
+
+func filterShowCandidates(recommendations []showrecommendations.Recommendation, request Request) []candidate {
+	avoid := normalizeStrings(request.Avoid)
+
+	candidates := make([]candidate, 0, len(recommendations))
+	for _, recommendation := range recommendations {
+		if shouldAvoid(recommendation.Title, avoid) {
+			continue
+		}
+		duration := 0
+		if recommendation.NextEpisode != nil {
+			duration = durationMinutes(recommendation.NextEpisode.Duration)
+		}
+
+		candidates = append(candidates, candidate{
+			MediaID:           recommendation.ID,
+			MediaType:         "show",
+			ShowID:            recommendation.ID,
+			Title:             recommendation.Title,
+			Year:              recommendation.Year,
+			Duration:          duration,
+			Score:             recommendation.Score,
+			Reasons:           recommendation.Reasons,
+			Status:            recommendation.Status,
+			WatchedEpisodes:   recommendation.Progress.WatchedEpisodes,
+			UnwatchedEpisodes: recommendation.Progress.UnwatchedEpisodes,
+			TotalEpisodes:     recommendation.Progress.TotalEpisodes,
+			NextEpisode:       recommendation.NextEpisode,
 		})
 	}
 
@@ -227,17 +312,38 @@ func parseAIResponse(raw string, candidates []candidate) (Response, error) {
 
 	byID := make(map[uint]candidate, len(candidates))
 	for _, candidate := range candidates {
-		byID[candidate.MovieID] = candidate
+		byID[candidate.MediaID] = candidate
 	}
 
 	validated := make([]Recommendation, 0, 3)
 	seen := map[uint]bool{}
 	for _, recommendation := range decoded.Recommendations {
-		candidate, ok := byID[recommendation.MovieID]
-		if !ok || seen[recommendation.MovieID] {
+		mediaID := recommendation.MediaID
+		if mediaID == 0 {
+			mediaID = recommendation.MovieID
+		}
+		if mediaID == 0 {
+			mediaID = recommendation.ShowID
+		}
+		candidate, ok := byID[mediaID]
+		if !ok || seen[mediaID] {
 			continue
 		}
-		seen[recommendation.MovieID] = true
+		seen[mediaID] = true
+		recommendation.MediaID = candidate.MediaID
+		recommendation.MediaType = candidate.MediaType
+		recommendation.MovieID = candidate.MovieID
+		recommendation.ShowID = candidate.ShowID
+		recommendation.Status = candidate.Status
+		recommendation.NextEpisode = candidate.NextEpisode
+		if candidate.MediaType == "show" {
+			recommendation.Progress = &showrecommendations.Progress{
+				WatchedEpisodes:   candidate.WatchedEpisodes,
+				TotalEpisodes:     candidate.TotalEpisodes,
+				UnwatchedEpisodes: candidate.UnwatchedEpisodes,
+				Percentage:        progressPercentage(candidate.WatchedEpisodes, candidate.TotalEpisodes),
+			}
+		}
 		recommendation.Title = candidate.Title
 		recommendation.Year = candidate.Year
 		recommendation.Confidence = normalizeConfidence(recommendation.Confidence)
@@ -275,12 +381,25 @@ func fallbackResponse(candidates []candidate) Response {
 		}
 
 		recommendations = append(recommendations, Recommendation{
-			MovieID:    candidate.MovieID,
-			Title:      candidate.Title,
-			Year:       candidate.Year,
-			Reason:     reason,
-			Confidence: "medium",
+			MediaID:     candidate.MediaID,
+			MediaType:   candidate.MediaType,
+			MovieID:     candidate.MovieID,
+			ShowID:      candidate.ShowID,
+			Title:       candidate.Title,
+			Year:        candidate.Year,
+			Reason:      reason,
+			Confidence:  "medium",
+			Status:      candidate.Status,
+			NextEpisode: candidate.NextEpisode,
 		})
+		if candidate.MediaType == "show" {
+			recommendations[len(recommendations)-1].Progress = &showrecommendations.Progress{
+				WatchedEpisodes:   candidate.WatchedEpisodes,
+				TotalEpisodes:     candidate.TotalEpisodes,
+				UnwatchedEpisodes: candidate.UnwatchedEpisodes,
+				Percentage:        progressPercentage(candidate.WatchedEpisodes, candidate.TotalEpisodes),
+			}
+		}
 	}
 
 	return Response{
@@ -289,10 +408,17 @@ func fallbackResponse(candidates []candidate) Response {
 	}
 }
 
+func progressPercentage(watched int, total int) int {
+	if total <= 0 {
+		return 0
+	}
+	return int((float64(watched)/float64(total))*100 + 0.5)
+}
+
 func candidateTitles(candidates []candidate) string {
 	titles := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
-		titles = append(titles, fmt.Sprintf("%d:%s", candidate.MovieID, candidate.Title))
+		titles = append(titles, fmt.Sprintf("%s:%d:%s", candidate.MediaType, candidate.MediaID, candidate.Title))
 	}
 
 	return strings.Join(titles, ", ")
@@ -392,11 +518,7 @@ func normalizeContentRequest(request Request) Request {
 	case "any", "all", "cualquiera", "todo":
 		request.ContentType = "movie"
 	case "show", "shows", "serie", "series":
-		request.ContentType = "movie"
-		request.Context = strings.TrimSpace(strings.Join([]string{
-			request.Context,
-			"El usuario ha pedido una serie, pero esta version solo tiene candidatos de peliculas. Recomienda una pelicula que encaje con esa intencion sin decir que es una serie.",
-		}, " "))
+		request.ContentType = "show"
 	default:
 		request.ContentType = "movie"
 	}

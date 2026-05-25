@@ -217,7 +217,7 @@ func abandonedSeries(sessions []WatchSession, shows []showdomain.Show) []string 
 	names := []string{}
 	for _, show := range shows {
 		key := strings.ToLower(show.Title)
-		if show.UnwatchedEpisodeCount > 0 && sessionByTitle[key] > 0 {
+		if show.UnwatchedEpisodes > 0 && sessionByTitle[key] > 0 {
 			names = append(names, show.Title)
 		}
 	}

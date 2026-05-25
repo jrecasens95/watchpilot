@@ -1,18 +1,19 @@
 import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateMessage";
-import { ShowCard } from "../components/ShowCard";
+import { ShowCard } from "../components/shows/ShowCard";
 import { useShows } from "../hooks";
 import type { Show } from "../types";
 
-type WatchedFilter = "all" | "watched" | "unwatched";
+type StatusFilter = "all" | Show["status"];
 type SortKey = "rating" | "year" | "addedAt" | "episodes";
 
 export function ShowsPage() {
   const showsQuery = useShows();
   const [search, setSearch] = useState("");
   const [genre, setGenre] = useState("all");
-  const [watched, setWatched] = useState<WatchedFilter>("all");
+  const [status, setStatus] = useState<StatusFilter>("all");
+  const [maxEpisodeDuration, setMaxEpisodeDuration] = useState("all");
   const [sortBy, setSortBy] = useState<SortKey>("rating");
 
   const shows = showsQuery.data ?? [];
@@ -31,13 +32,14 @@ export function ShowsPage() {
           show.title.toLowerCase().includes(normalizedSearch) ||
           String(show.year).includes(normalizedSearch);
         const matchesGenre = genre === "all" || show.genres.includes(genre);
-        const matchesWatched =
-          watched === "all" || (watched === "watched" && show.watched) || (watched === "unwatched" && !show.watched);
+        const matchesStatus = status === "all" || show.status === status;
+        const durationLimit = maxEpisodeDuration === "all" ? 0 : Number(maxEpisodeDuration) * 60000;
+        const matchesDuration = durationLimit === 0 || (show.averageEpisodeDuration > 0 && show.averageEpisodeDuration <= durationLimit);
 
-        return matchesSearch && matchesGenre && matchesWatched;
+        return matchesSearch && matchesGenre && matchesStatus && matchesDuration;
       })
       .sort((a, b) => compareShows(a, b, sortBy));
-  }, [genre, search, shows, sortBy, watched]);
+  }, [genre, maxEpisodeDuration, search, shows, sortBy, status]);
 
   return (
     <div className="space-y-8">
@@ -47,7 +49,7 @@ export function ShowsPage() {
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-900/80 p-4">
-        <div className="grid gap-3 md:grid-cols-[1fr_180px_180px_180px]">
+        <div className="grid gap-3 md:grid-cols-[1fr_170px_170px_170px_170px]">
           <label className="relative block">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
             <input
@@ -66,10 +68,18 @@ export function ShowsPage() {
               </option>
             ))}
           </select>
-          <select className="form-control" value={watched} onChange={(event) => setWatched(event.target.value as WatchedFilter)}>
+          <select className="form-control" value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
             <option value="all">Todas</option>
-            <option value="unwatched">Con pendientes</option>
-            <option value="watched">Completadas</option>
+            <option value="not_started">No empezadas</option>
+            <option value="in_progress">En curso</option>
+            <option value="completed">Completadas</option>
+            <option value="abandoned">Abandonadas</option>
+          </select>
+          <select className="form-control" value={maxEpisodeDuration} onChange={(event) => setMaxEpisodeDuration(event.target.value)}>
+            <option value="all">Cualquier duración</option>
+            <option value="25">Hasta 25 min</option>
+            <option value="45">Hasta 45 min</option>
+            <option value="60">Hasta 60 min</option>
           </select>
           <select className="form-control" value={sortBy} onChange={(event) => setSortBy(event.target.value as SortKey)}>
             <option value="rating">Rating</option>
@@ -103,7 +113,7 @@ function compareShows(a: Show, b: Show, sortBy: SortKey) {
     return b.rating - a.rating;
   }
   if (sortBy === "episodes") {
-    return b.unwatchedEpisodeCount - a.unwatchedEpisodeCount;
+    return a.unwatchedEpisodes - b.unwatchedEpisodes;
   }
   if (sortBy === "year") {
     return b.year - a.year;

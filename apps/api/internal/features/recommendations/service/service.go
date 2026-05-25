@@ -8,11 +8,16 @@ import (
 
 	"watchpilot/internal/analytics"
 	"watchpilot/internal/features/movies/domain"
+	showdomain "watchpilot/internal/features/shows/domain"
 )
 
 type MovieStore interface {
 	List() ([]domain.Movie, error)
 	TodayRecommendations(limit int) ([]domain.Movie, error)
+}
+
+type ShowStore interface {
+	List() ([]showdomain.Show, error)
 }
 
 type AskFilters struct {
@@ -45,12 +50,13 @@ type AnalyticsService interface {
 
 type Service struct {
 	movies    MovieStore
+	shows     ShowStore
 	analytics AnalyticsService
 	feedback  *FeedbackRepository
 }
 
-func New(movies MovieStore, analytics AnalyticsService, feedback *FeedbackRepository) *Service {
-	return &Service{movies: movies, analytics: analytics, feedback: feedback}
+func New(movies MovieStore, shows ShowStore, analytics AnalyticsService, feedback *FeedbackRepository) *Service {
+	return &Service{movies: movies, shows: shows, analytics: analytics, feedback: feedback}
 }
 
 func (s *Service) Today() ([]domain.Movie, error) {

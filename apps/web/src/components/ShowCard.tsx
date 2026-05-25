@@ -26,7 +26,7 @@ export function ShowCard({ show }: ShowCardProps) {
           </span>
           <span className="inline-flex items-center gap-1 rounded-md bg-slate-800 px-2 py-1">
             <ListVideo className="h-4 w-4" />
-            {show.unwatchedEpisodeCount || 0} pendientes
+            {show.unwatchedEpisodes || 0} pendientes
           </span>
         </div>
         {show.genres.length > 0 ? (

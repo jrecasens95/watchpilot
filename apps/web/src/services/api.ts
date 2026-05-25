@@ -1,5 +1,5 @@
 import axios from "axios";
-import type { HealthResponse, Library, Movie, Show, SyncMoviesResponse, SyncShowsResponse } from "../types";
+import type { HealthResponse, Library, Movie, SyncMoviesResponse, SyncShowsResponse } from "../types";
 
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
 
@@ -15,11 +15,6 @@ export async function getHealth() {
 
 export async function getMovies() {
   const { data } = await api.get<Movie[]>("/movies");
-  return data;
-}
-
-export async function getShows() {
-  const { data } = await api.get<Show[]>("/shows");
   return data;
 }
 

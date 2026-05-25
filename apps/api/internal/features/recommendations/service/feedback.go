@@ -10,6 +10,7 @@ import (
 
 	"watchpilot/internal/analytics"
 	"watchpilot/internal/features/movies/domain"
+	showdomain "watchpilot/internal/features/shows/domain"
 )
 
 const (
@@ -232,6 +233,17 @@ func (s *Service) feedbackInsights(userID string) (feedbackInsights, error) {
 	for _, movie := range movies {
 		moviesByID[movie.ID] = movie
 	}
+	showsByID := map[uint]showdomain.Show{}
+	if s.shows != nil {
+		shows, err := s.shows.List()
+		if err != nil {
+			return insights, err
+		}
+		showsByID = make(map[uint]showdomain.Show, len(shows))
+		for _, show := range shows {
+			showsByID[show.ID] = show
+		}
+	}
 
 	for index, item := range items {
 		insights.actionTotals[item.Action]++
@@ -258,6 +270,17 @@ func (s *Service) feedbackInsights(userID string) (feedbackInsights, error) {
 				addGenreCounts(insights.dislikedGenres, movie.Genres)
 			}
 		}
+		show, hasShow := showsByID[item.MediaID]
+		if hasShow && item.MediaType == "show" {
+			switch item.Action {
+			case ActionLike:
+				addGenreCounts(insights.likedGenres, show.Genres)
+			case ActionWantToWatch:
+				addGenreCounts(insights.wantedGenres, show.Genres)
+			case ActionDislike:
+				addGenreCounts(insights.dislikedGenres, show.Genres)
+			}
+		}
 
 		if index < 12 {
 			recent := FeedbackRecent{
@@ -272,6 +295,9 @@ func (s *Service) feedbackInsights(userID string) (feedbackInsights, error) {
 			}
 			if hasMovie {
 				recent.Title = movie.Title
+			}
+			if hasShow && item.MediaType == "show" {
+				recent.Title = show.Title
 			}
 			insights.recent = append(insights.recent, recent)
 		}

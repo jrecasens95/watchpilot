@@ -39,16 +39,22 @@ func (h Handler) syncMovies(c *fiber.Ctx) error {
 
 func (h Handler) syncShows(c *fiber.Ctx) error {
 	sectionID := c.Params("sectionId")
-	shows, err := h.plex.GetShows(sectionID)
+	shows, episodesByShow, err := h.plex.GetShowsWithEpisodes(sectionID)
 	if err != nil {
 		return fiber.NewError(fiber.StatusBadGateway, err.Error())
 	}
 
-	if err := h.shows.UpsertMany(shows); err != nil {
+	if err := h.shows.UpsertShowsWithEpisodes(shows, episodesByShow); err != nil {
 		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
 	}
 
+	episodeCount := 0
+	for _, episodes := range episodesByShow {
+		episodeCount += len(episodes)
+	}
+
 	return c.JSON(fiber.Map{
-		"synced": len(shows),
+		"synced":   len(shows),
+		"episodes": episodeCount,
 	})
 }

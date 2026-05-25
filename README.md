@@ -51,7 +51,9 @@ cp apps/api/.env.example apps/api/.env
 - `GET /health`
 - `GET /plex/libraries`
 - `POST /sync/movies/:sectionId`
+- `POST /sync/shows/:sectionId`
 - `GET /movies`
+- `GET /shows`
 - `GET /recommendations/today`
 - `POST /recommendations/ask`
 

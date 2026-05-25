@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"watchpilot/internal/features/movies/domain"
+	showdomain "watchpilot/internal/features/shows/domain"
 )
 
 type Client struct {
@@ -75,6 +76,42 @@ func (c *Client) GetMovies(sectionID string) ([]domain.Movie, error) {
 	}
 
 	return movies, nil
+}
+
+func (c *Client) GetShows(sectionID string) ([]showdomain.Show, error) {
+	var response showsResponse
+	endpoint := path.Join("/library/sections", sectionID, "all")
+	if err := c.getXML(endpoint, url.Values{"type": {"2"}}, &response); err != nil {
+		return nil, err
+	}
+
+	shows := make([]showdomain.Show, 0, len(response.Directories))
+	for _, item := range response.Directories {
+		episodeCount := item.LeafCount
+		watchedEpisodeCount := item.ViewedLeafCount
+		unwatchedEpisodeCount := episodeCount - watchedEpisodeCount
+		if unwatchedEpisodeCount < 0 {
+			unwatchedEpisodeCount = 0
+		}
+
+		shows = append(shows, showdomain.Show{
+			PlexID:                item.ExternalID(),
+			Title:                 item.Title,
+			Year:                  item.Year,
+			Summary:               item.Summary,
+			Genres:                item.GenresList(),
+			Rating:                item.Rating,
+			Watched:               episodeCount > 0 && watchedEpisodeCount >= episodeCount,
+			AddedAt:               unixTime(item.AddedAt),
+			PosterURL:             c.assetURL(item.Thumb),
+			SeasonCount:           item.ChildCount,
+			EpisodeCount:          episodeCount,
+			WatchedEpisodeCount:   watchedEpisodeCount,
+			UnwatchedEpisodeCount: unwatchedEpisodeCount,
+		})
+	}
+
+	return shows, nil
 }
 
 func (c *Client) getXML(endpoint string, query url.Values, target any) error {
@@ -158,6 +195,10 @@ type moviesResponse struct {
 	Videos []plexVideo `xml:"Video"`
 }
 
+type showsResponse struct {
+	Directories []plexShow `xml:"Directory"`
+}
+
 type plexVideo struct {
 	RatingKey string      `xml:"ratingKey,attr"`
 	Title     string      `xml:"title,attr"`
@@ -174,6 +215,20 @@ type plexVideo struct {
 
 type plexGenre struct {
 	Tag string `xml:"tag,attr"`
+}
+
+type plexShow struct {
+	RatingKey       string      `xml:"ratingKey,attr"`
+	Title           string      `xml:"title,attr"`
+	Year            int         `xml:"year,attr"`
+	Summary         string      `xml:"summary,attr"`
+	Rating          float64     `xml:"rating,attr"`
+	ChildCount      int         `xml:"childCount,attr"`
+	LeafCount       int         `xml:"leafCount,attr"`
+	ViewedLeafCount int         `xml:"viewedLeafCount,attr"`
+	AddedAt         int64       `xml:"addedAt,attr"`
+	Thumb           string      `xml:"thumb,attr"`
+	Genres          []plexGenre `xml:"Genre"`
 }
 
 func (v plexVideo) GenresList() domain.StringList {
@@ -196,4 +251,26 @@ func (v plexVideo) ExternalID() string {
 	}
 
 	return strconv.Itoa(v.Year) + ":" + v.Title
+}
+
+func (s plexShow) GenresList() domain.StringList {
+	if len(s.Genres) > 0 {
+		genres := make(domain.StringList, 0, len(s.Genres))
+		for _, genre := range s.Genres {
+			if genre.Tag != "" {
+				genres = append(genres, genre.Tag)
+			}
+		}
+		return genres
+	}
+
+	return domain.StringList{}
+}
+
+func (s plexShow) ExternalID() string {
+	if s.RatingKey != "" {
+		return s.RatingKey
+	}
+
+	return strconv.Itoa(s.Year) + ":" + s.Title
 }

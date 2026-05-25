@@ -4,18 +4,21 @@ import (
 	"github.com/gofiber/fiber/v2"
 
 	"watchpilot/internal/features/movies/repository"
+	showsrepository "watchpilot/internal/features/shows/repository"
 	"watchpilot/internal/platform/plex"
 )
 
 type Handler struct {
 	movies *repository.Repository
+	shows  *showsrepository.Repository
 	plex   *plex.Client
 }
 
-func RegisterRoutes(app fiber.Router, movies *repository.Repository, plexClient *plex.Client) {
-	handler := Handler{movies: movies, plex: plexClient}
+func RegisterRoutes(app fiber.Router, movies *repository.Repository, shows *showsrepository.Repository, plexClient *plex.Client) {
+	handler := Handler{movies: movies, shows: shows, plex: plexClient}
 
 	app.Post("/sync/movies/:sectionId", handler.syncMovies)
+	app.Post("/sync/shows/:sectionId", handler.syncShows)
 }
 
 func (h Handler) syncMovies(c *fiber.Ctx) error {
@@ -31,5 +34,21 @@ func (h Handler) syncMovies(c *fiber.Ctx) error {
 
 	return c.JSON(fiber.Map{
 		"synced": len(movies),
+	})
+}
+
+func (h Handler) syncShows(c *fiber.Ctx) error {
+	sectionID := c.Params("sectionId")
+	shows, err := h.plex.GetShows(sectionID)
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadGateway, err.Error())
+	}
+
+	if err := h.shows.UpsertMany(shows); err != nil {
+		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
+	}
+
+	return c.JSON(fiber.Map{
+		"synced": len(shows),
 	})
 }

@@ -1,22 +1,18 @@
 import { Route, Routes } from "react-router-dom";
-import { HomePage } from "../features/home";
-
-function AboutPage() {
-  return (
-    <section className="card-grid">
-      <article className="card">
-        <h2>About this starter</h2>
-        <p>This frontend starter is organized by features, not by page-level sprawl.</p>
-      </article>
-    </section>
-  );
-}
+import { DashboardPage } from "../pages/DashboardPage";
+import { MoviesPage } from "../pages/MoviesPage";
+import { RecommendationsPage } from "../pages/RecommendationsPage";
+import { SettingsPage } from "../pages/SettingsPage";
+import { ShowsPage } from "../pages/ShowsPage";
 
 export function AppRouter() {
   return (
     <Routes>
-      <Route path="/" element={<HomePage />} />
-      <Route path="/about" element={<AboutPage />} />
+      <Route path="/" element={<DashboardPage />} />
+      <Route path="/recommendations" element={<RecommendationsPage />} />
+      <Route path="/movies" element={<MoviesPage />} />
+      <Route path="/shows" element={<ShowsPage />} />
+      <Route path="/settings" element={<SettingsPage />} />
     </Routes>
   );
 }

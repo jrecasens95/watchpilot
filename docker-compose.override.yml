@@ -8,3 +8,4 @@ services:
       - DATABASE_URL=postgres://watchpilot:watchpilot@db:5432/watchpilot?sslmode=disable
       - PLEX_URL=${PLEX_URL:-http://host.docker.internal:32400}
       - PLEX_TOKEN=${PLEX_TOKEN:-}
+      - CORS_ORIGINS=${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000}

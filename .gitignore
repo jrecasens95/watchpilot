@@ -6,3 +6,6 @@ coverage
 .env
 .DS_Store
 bin
+*.db
+*.db-shm
+*.db-wal

@@ -46,6 +46,7 @@ type AnalyticsService interface {
 
 type RecommendationsService interface {
 	Smart(userID string, limit int) ([]recommendationsservice.SmartRecommendation, error)
+	FeedbackSummary(userID string) (recommendationsservice.FeedbackSummary, error)
 }
 
 type OllamaClient interface {
@@ -79,12 +80,7 @@ func NewService(analytics AnalyticsService, recommendations RecommendationsServi
 }
 
 func (s *Service) Recommend(request Request) (Response, error) {
-	if !isMovieContentType(request.ContentType) {
-		return Response{
-			Message:         "Ahora mismo las recomendaciones conversacionales solo usan peliculas de la biblioteca.",
-			Recommendations: []Recommendation{},
-		}, nil
-	}
+	request = normalizeContentRequest(request)
 
 	profile, err := s.analytics.Profile(defaultUserID)
 	if err != nil {
@@ -92,6 +88,10 @@ func (s *Service) Recommend(request Request) (Response, error) {
 	}
 
 	smart, err := s.recommendations.Smart(defaultUserID, defaultCandidateMax)
+	if err != nil {
+		return Response{}, err
+	}
+	feedbackSummary, err := s.recommendations.FeedbackSummary(defaultUserID)
 	if err != nil {
 		return Response{}, err
 	}
@@ -108,7 +108,7 @@ func (s *Service) Recommend(request Request) (Response, error) {
 	log.Printf("ai recommendations: using Ollama model %s", s.ollama.Model())
 
 	start := time.Now()
-	raw, err := s.ollama.Chat(buildMessages(request, profile, candidates))
+	raw, err := s.ollama.Chat(buildMessages(request, profile, candidates, feedbackSummary))
 	elapsed := time.Since(start)
 	log.Printf("ai recommendations: Ollama response time %s", elapsed)
 	if err != nil {
@@ -117,18 +117,21 @@ func (s *Service) Recommend(request Request) (Response, error) {
 
 	response, err := parseAIResponse(raw, candidates)
 	if err != nil {
-		return Response{}, err
+		log.Printf("ai recommendations: invalid Ollama response, using fallback: %v", err)
+		return fallbackResponse(candidates), nil
 	}
 
 	return response, nil
 }
 
-func buildMessages(request Request, profile analytics.Profile, candidates []candidate) []ollama.ChatMessage {
+func buildMessages(request Request, profile analytics.Profile, candidates []candidate, feedback recommendationsservice.FeedbackSummary) []ollama.ChatMessage {
 	payload := struct {
-		Request     Request      `json:"request"`
-		UserProfile profileForAI `json:"userProfile"`
-		Candidates  []candidate  `json:"candidates"`
-		Rules       []string     `json:"rules"`
+		Request       Request                                `json:"request"`
+		UserProfile   profileForAI                           `json:"userProfile"`
+		Feedback      recommendationsservice.FeedbackSummary `json:"feedback"`
+		Candidates    []candidate                            `json:"candidates"`
+		NeverSendRule string                                 `json:"neverSendRule"`
+		Rules         []string                               `json:"rules"`
 	}{
 		Request: request,
 		UserProfile: profileForAI{
@@ -141,12 +144,16 @@ func buildMessages(request Request, profile analytics.Profile, candidates []cand
 			CompletionRate:     profile.CompletionRate,
 			WatchSessionCount:  profile.WatchSessionCount,
 		},
-		Candidates: candidates,
+		Feedback:      feedback,
+		Candidates:    candidates,
+		NeverSendRule: "Los contenidos ocultos por feedback ya han sido excluidos de candidates y nunca deben recomendarse.",
 		Rules: []string{
 			"Elige como maximo 3 recomendaciones.",
 			"Solo puedes elegir movieId presentes en candidates.",
 			"No inventes peliculas, series, IDs, anos ni titulos.",
-			"Responde solo JSON valido con message y recommendations.",
+			"Usa feedback.recentFeedback, feedback.mostLikedGenres y feedback.mostDislikedGenres para ajustar el criterio.",
+			"Responde solo un objeto JSON valido, sin markdown, sin explicaciones y sin texto antes o despues.",
+			"El objeto JSON debe tener exactamente esta forma: {\"message\":\"texto\",\"recommendations\":[{\"movieId\":123,\"reason\":\"texto\",\"confidence\":\"high\"}]}",
 			"Cada confidence debe ser high, medium o low.",
 		},
 	}
@@ -155,7 +162,7 @@ func buildMessages(request Request, profile analytics.Profile, candidates []cand
 	return []ollama.ChatMessage{
 		{
 			Role:    "system",
-			Content: "Eres WatchPilot, un recomendador local de peliculas. Responde en espanol, con criterio conversacional y estricto apego a la biblioteca enviada.",
+			Content: "Eres WatchPilot, un recomendador local de peliculas. Responde en espanol, con criterio conversacional y estricto apego a la biblioteca enviada. Tu salida debe ser solo JSON valido.",
 		},
 		{
 			Role:    "user",
@@ -210,7 +217,11 @@ func filterCandidates(recommendations []recommendationsservice.SmartRecommendati
 
 func parseAIResponse(raw string, candidates []candidate) (Response, error) {
 	var decoded Response
-	if err := json.Unmarshal([]byte(extractJSON(raw)), &decoded); err != nil {
+	extracted, ok := extractJSON(raw)
+	if !ok {
+		return Response{}, fmt.Errorf("missing JSON object")
+	}
+	if err := json.Unmarshal([]byte(extracted), &decoded); err != nil {
 		return Response{}, fmt.Errorf("invalid ollama response: %w", err)
 	}
 
@@ -250,6 +261,34 @@ func parseAIResponse(raw string, candidates []candidate) (Response, error) {
 	return decoded, nil
 }
 
+func fallbackResponse(candidates []candidate) Response {
+	limit := 3
+	if len(candidates) < limit {
+		limit = len(candidates)
+	}
+
+	recommendations := make([]Recommendation, 0, limit)
+	for _, candidate := range candidates[:limit] {
+		reason := strings.Join(candidate.Reasons, " ")
+		if strings.TrimSpace(reason) == "" {
+			reason = "Encaja con tus preferencias recientes y esta disponible en tu biblioteca."
+		}
+
+		recommendations = append(recommendations, Recommendation{
+			MovieID:    candidate.MovieID,
+			Title:      candidate.Title,
+			Year:       candidate.Year,
+			Reason:     reason,
+			Confidence: "medium",
+		})
+	}
+
+	return Response{
+		Message:         "La IA local no devolvio JSON valido, asi que he usado las mejores opciones calculadas por WatchPilot.",
+		Recommendations: recommendations,
+	}
+}
+
 func candidateTitles(candidates []candidate) string {
 	titles := make([]string, 0, len(candidates))
 	for _, candidate := range candidates {
@@ -259,7 +298,7 @@ func candidateTitles(candidates []candidate) string {
 	return strings.Join(titles, ", ")
 }
 
-func extractJSON(raw string) string {
+func extractJSON(raw string) (string, bool) {
 	clean := strings.TrimSpace(raw)
 	clean = strings.TrimPrefix(clean, "```json")
 	clean = strings.TrimPrefix(clean, "```")
@@ -269,10 +308,14 @@ func extractJSON(raw string) string {
 	start := strings.Index(clean, "{")
 	end := strings.LastIndex(clean, "}")
 	if start >= 0 && end > start {
-		return clean[start : end+1]
+		return clean[start : end+1], true
 	}
 
-	return clean
+	if strings.HasPrefix(clean, "{") && strings.HasSuffix(clean, "}") {
+		return clean, true
+	}
+
+	return "", false
 }
 
 func normalizeConfidence(value string) string {
@@ -342,13 +385,23 @@ func durationMinutes(value int) int {
 	return int((time.Duration(value) * time.Millisecond).Minutes())
 }
 
-func isMovieContentType(contentType string) bool {
-	switch strings.ToLower(strings.TrimSpace(contentType)) {
+func normalizeContentRequest(request Request) Request {
+	switch strings.ToLower(strings.TrimSpace(request.ContentType)) {
 	case "", "movie", "movies", "pelicula", "peliculas", "película", "películas":
-		return true
+		request.ContentType = "movie"
+	case "any", "all", "cualquiera", "todo":
+		request.ContentType = "movie"
+	case "show", "shows", "serie", "series":
+		request.ContentType = "movie"
+		request.Context = strings.TrimSpace(strings.Join([]string{
+			request.Context,
+			"El usuario ha pedido una serie, pero esta version solo tiene candidatos de peliculas. Recomienda una pelicula que encaje con esa intencion sin decir que es una serie.",
+		}, " "))
 	default:
-		return false
+		request.ContentType = "movie"
 	}
+
+	return request
 }
 
 func truncate(value string, limit int) string {

@@ -67,6 +67,7 @@ func (c *Client) Chat(messages []ChatMessage) (string, error) {
 	if err := c.postJSON(context.Background(), "/api/chat", map[string]any{
 		"model":    c.model,
 		"messages": messages,
+		"format":   "json",
 		"stream":   false,
 	}, &response); err != nil {
 		return "", err

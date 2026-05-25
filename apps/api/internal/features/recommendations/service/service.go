@@ -46,14 +46,49 @@ type AnalyticsService interface {
 type Service struct {
 	movies    MovieStore
 	analytics AnalyticsService
+	feedback  *FeedbackRepository
 }
 
-func New(movies MovieStore, analytics AnalyticsService) *Service {
-	return &Service{movies: movies, analytics: analytics}
+func New(movies MovieStore, analytics AnalyticsService, feedback *FeedbackRepository) *Service {
+	return &Service{movies: movies, analytics: analytics, feedback: feedback}
 }
 
 func (s *Service) Today() ([]domain.Movie, error) {
-	return s.movies.TodayRecommendations(3)
+	movies, err := s.movies.List()
+	if err != nil {
+		return nil, err
+	}
+
+	insights, err := s.feedbackInsights(analytics.DefaultUserID)
+	if err != nil {
+		return nil, err
+	}
+
+	filtered := make([]domain.Movie, 0, len(movies))
+	for _, movie := range movies {
+		if movie.Watched || insights.isSuppressed(movie.ID) {
+			continue
+		}
+		filtered = append(filtered, movie)
+	}
+
+	sort.SliceStable(filtered, func(i, j int) bool {
+		leftShort := filtered[i].Duration > 0 && filtered[i].Duration < int((120*time.Minute).Milliseconds())
+		rightShort := filtered[j].Duration > 0 && filtered[j].Duration < int((120*time.Minute).Milliseconds())
+		if leftShort != rightShort {
+			return leftShort
+		}
+		if filtered[i].Rating == filtered[j].Rating {
+			return filtered[i].AddedAt.Before(filtered[j].AddedAt)
+		}
+		return filtered[i].Rating > filtered[j].Rating
+	})
+
+	if len(filtered) > 3 {
+		filtered = filtered[:3]
+	}
+
+	return filtered, nil
 }
 
 func (s *Service) Ask(filters AskFilters) ([]ExplainedRecommendation, error) {
@@ -69,9 +104,16 @@ func (s *Service) Ask(filters AskFilters) ([]ExplainedRecommendation, error) {
 	maxDuration := normalizeDuration(filters.MaxDuration)
 	requestedGenres := normalizeStrings(filters.Genres)
 	moodGenres := genresForMood(filters.Mood)
+	insights, err := s.feedbackInsights(analytics.DefaultUserID)
+	if err != nil {
+		return nil, err
+	}
 
 	recommendations := make([]ExplainedRecommendation, 0, len(movies))
 	for _, movie := range movies {
+		if insights.isSuppressed(movie.ID) {
+			continue
+		}
 		if filters.OnlyUnwatched && movie.Watched {
 			continue
 		}
@@ -83,6 +125,7 @@ func (s *Service) Ask(filters AskFilters) ([]ExplainedRecommendation, error) {
 		}
 
 		score, reasons := scoreMovie(movie, filters, maxDuration, requestedGenres, moodGenres)
+		score += insights.askScoreAdjustment(movie, time.Now())
 		recommendations = append(recommendations, ExplainedRecommendation{
 			Movie:       movie,
 			Score:       score,
@@ -124,13 +167,18 @@ func (s *Service) Smart(userID string, limit int) ([]SmartRecommendation, error)
 	}
 
 	now := time.Now()
+	insights, err := s.feedbackInsights(userID)
+	if err != nil {
+		return nil, err
+	}
+
 	recommendations := make([]SmartRecommendation, 0, len(movies))
 	for _, movie := range movies {
-		if movie.Watched {
+		if movie.Watched || insights.isSuppressed(movie.ID) {
 			continue
 		}
 
-		score, reasons := s.smartScore(movie, profile, userID, now)
+		score, reasons := s.smartScore(movie, profile, userID, now, insights)
 		recommendations = append(recommendations, SmartRecommendation{
 			Movie:      movie,
 			Title:      movie.Title,
@@ -202,7 +250,7 @@ func scoreMovie(movie domain.Movie, filters AskFilters, maxDuration int, request
 	return score, reasons
 }
 
-func (s *Service) smartScore(movie domain.Movie, profile analytics.Profile, userID string, now time.Time) (int, []string) {
+func (s *Service) smartScore(movie domain.Movie, profile analytics.Profile, userID string, now time.Time, insights feedbackInsights) (int, []string) {
 	score := 35.0 + movie.Rating*4
 	reasons := []string{}
 
@@ -214,6 +262,8 @@ func (s *Service) smartScore(movie domain.Movie, profile analytics.Profile, user
 		score += 18
 		reasons = append(reasons, fmt.Sprintf("Encaja con tus géneros favoritos: %s.", joinMatches([]string(movie.Genres), []string(profile.FavoriteGenres))))
 	}
+
+	score += insights.smartScoreAdjustment(movie, now, &reasons)
 
 	if hasAnyPerson(movie.Actors, profile.FavoriteActors) {
 		score += 10
@@ -257,7 +307,9 @@ func (s *Service) smartScore(movie domain.Movie, profile analytics.Profile, user
 	if s.analytics != nil {
 		if latest, err := s.analytics.LatestRecommendation(userID, movie.ID); err == nil && latest != nil {
 			daysSince := now.Sub(latest.RecommendedAt).Hours() / 24
-			if daysSince < 7 {
+			if daysSince < 2 {
+				score -= 35
+			} else if daysSince < 14 {
 				score -= 18
 			} else if daysSince > 30 {
 				score += 5

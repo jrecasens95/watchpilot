@@ -45,10 +45,15 @@ func New() (*fiber.App, error) {
 		return nil, err
 	}
 
+	feedbackRepository := recommendationsservice.NewFeedbackRepository(database.DB)
+	if err := feedbackRepository.AutoMigrate(); err != nil {
+		return nil, err
+	}
+
 	plex := plexclient.NewClient(config.Current.PlexURL, config.Current.PlexToken)
 	tautulli := tautulliclient.NewClient(config.Current.TautulliURL, config.Current.TautulliAPIKey)
 	analytics := analyticsengine.NewService(analyticsRepository, movies, shows, tautulli)
-	recommendations := recommendationsservice.New(movies, analytics)
+	recommendations := recommendationsservice.New(movies, analytics, feedbackRepository)
 	ollamaClient := ollama.NewClient(config.Current.OllamaURL, config.Current.OllamaModel)
 	aiService := ai.NewService(analytics, recommendations, ollamaClient)
 

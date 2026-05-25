@@ -1,9 +1,10 @@
 import type { PropsWithChildren } from "react";
 import { NavLink } from "react-router-dom";
-import { Clapperboard, Film, LayoutDashboard, Settings, Sparkles, Tv } from "lucide-react";
+import { BrainCircuit, Clapperboard, Film, LayoutDashboard, Settings, Sparkles, Tv } from "lucide-react";
 
 const navItems = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
+  { to: "/ai", label: "IA Recomienda", icon: BrainCircuit },
   { to: "/recommendations", label: "Recomendaciones", icon: Sparkles },
   { to: "/movies", label: "Películas", icon: Film },
   { to: "/shows", label: "Series", icon: Tv },

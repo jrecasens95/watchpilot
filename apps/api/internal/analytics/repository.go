@@ -76,19 +76,20 @@ func (r *Repository) SavePreference(preference UserPreference) error {
 }
 
 func (r *Repository) LatestRecommendation(userID string, movieID uint) (*RecommendationHistory, error) {
-	var history RecommendationHistory
+	var history []RecommendationHistory
 	err := r.db.
 		Where("user_id = ? AND movie_id = ?", normalizeUserID(userID), movieID).
 		Order("recommended_at DESC").
-		First(&history).Error
-	if err == gorm.ErrRecordNotFound {
-		return nil, nil
-	}
+		Limit(1).
+		Find(&history).Error
 	if err != nil {
 		return nil, err
 	}
+	if len(history) == 0 {
+		return nil, nil
+	}
 
-	return &history, nil
+	return &history[0], nil
 }
 
 func (r *Repository) RecordRecommendations(userID string, movieIDs []uint, recommendedAt time.Time) error {

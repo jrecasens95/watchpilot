@@ -1,11 +1,39 @@
 services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: watchpilot
+      POSTGRES_USER: watchpilot
+      POSTGRES_PASSWORD: watchpilot
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U watchpilot -d watchpilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   web:
     build:
       context: ./apps/web
     ports:
       - "3000:3000"
+
   api:
     build:
       context: ./apps/api
+    environment:
+      PORT: "4000"
+      DATABASE_URL: postgres://watchpilot:watchpilot@db:5432/watchpilot?sslmode=disable
+      PLEX_URL: ${PLEX_URL:-http://host.docker.internal:32400}
+      PLEX_TOKEN: ${PLEX_TOKEN:-}
     ports:
       - "4000:4000"
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  postgres_data:

@@ -5,7 +5,8 @@ import "os"
 type AppConfig struct {
 	Port        string
 	DatabaseURL string
-	JWTSecret   string
+	PlexURL     string
+	PlexToken   string
 }
 
 var Current AppConfig
@@ -14,7 +15,8 @@ func Load() {
 	Current = AppConfig{
 		Port:        getEnv("PORT", "4000"),
 		DatabaseURL: os.Getenv("DATABASE_URL"),
-		JWTSecret:   os.Getenv("JWT_SECRET"),
+		PlexURL:     os.Getenv("PLEX_URL"),
+		PlexToken:   os.Getenv("PLEX_TOKEN"),
 	}
 }
 

@@ -5,6 +5,10 @@ import (
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/logger"
 
+	ai "watchpilot/internal/ai"
+	aihttp "watchpilot/internal/ai/http"
+	analyticsengine "watchpilot/internal/analytics"
+	analyticshttp "watchpilot/internal/features/analytics/http"
 	healthhttp "watchpilot/internal/features/health/http"
 	movieshttp "watchpilot/internal/features/movies/http"
 	moviesrepository "watchpilot/internal/features/movies/repository"
@@ -14,9 +18,11 @@ import (
 	showshttp "watchpilot/internal/features/shows/http"
 	showsrepository "watchpilot/internal/features/shows/repository"
 	synchttp "watchpilot/internal/features/sync/http"
+	"watchpilot/internal/ollama"
 	"watchpilot/internal/platform/config"
 	database "watchpilot/internal/platform/database"
 	plexclient "watchpilot/internal/platform/plex"
+	tautulliclient "watchpilot/internal/tautulli"
 )
 
 func New() (*fiber.App, error) {
@@ -34,8 +40,17 @@ func New() (*fiber.App, error) {
 		return nil, err
 	}
 
-	recommendations := recommendationsservice.New(movies)
+	analyticsRepository := analyticsengine.NewRepository(database.DB)
+	if err := analyticsRepository.AutoMigrate(); err != nil {
+		return nil, err
+	}
+
 	plex := plexclient.NewClient(config.Current.PlexURL, config.Current.PlexToken)
+	tautulli := tautulliclient.NewClient(config.Current.TautulliURL, config.Current.TautulliAPIKey)
+	analytics := analyticsengine.NewService(analyticsRepository, movies, shows, tautulli)
+	recommendations := recommendationsservice.New(movies, analytics)
+	ollamaClient := ollama.NewClient(config.Current.OllamaURL, config.Current.OllamaModel)
+	aiService := ai.NewService(analytics, recommendations, ollamaClient)
 
 	app := fiber.New()
 	app.Use(logger.New())
@@ -50,7 +65,9 @@ func New() (*fiber.App, error) {
 	synchttp.RegisterRoutes(app, movies, shows, plex)
 	movieshttp.RegisterRoutes(app, movies)
 	showshttp.RegisterRoutes(app, shows)
+	analyticshttp.RegisterRoutes(app, analytics)
 	recommendationshttp.RegisterRoutes(app, recommendations)
+	aihttp.RegisterRoutes(app, aiService, ollamaClient)
 
 	return app, nil
 }

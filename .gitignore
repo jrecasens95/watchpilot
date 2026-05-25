@@ -3,6 +3,7 @@ dist
 .next
 out
 coverage
+.gocache
 .env
 .DS_Store
 bin

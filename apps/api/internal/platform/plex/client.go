@@ -68,6 +68,8 @@ func (c *Client) GetMovies(sectionID string) ([]domain.Movie, error) {
 			Summary:   item.Summary,
 			Duration:  item.Duration,
 			Genres:    item.GenresList(),
+			Actors:    item.ActorsList(),
+			Directors: item.DirectorsList(),
 			Rating:    item.Rating,
 			Watched:   item.ViewCount > 0 || item.ViewedAt > 0,
 			AddedAt:   unixTime(item.AddedAt),
@@ -211,9 +213,15 @@ type plexVideo struct {
 	AddedAt   int64       `xml:"addedAt,attr"`
 	Thumb     string      `xml:"thumb,attr"`
 	Genres    []plexGenre `xml:"Genre"`
+	Actors    []plexRole  `xml:"Role"`
+	Directors []plexRole  `xml:"Director"`
 }
 
 type plexGenre struct {
+	Tag string `xml:"tag,attr"`
+}
+
+type plexRole struct {
 	Tag string `xml:"tag,attr"`
 }
 
@@ -243,6 +251,29 @@ func (v plexVideo) GenresList() domain.StringList {
 	}
 
 	return domain.StringList{}
+}
+
+func (v plexVideo) ActorsList() domain.StringList {
+	return peopleList(v.Actors)
+}
+
+func (v plexVideo) DirectorsList() domain.StringList {
+	return peopleList(v.Directors)
+}
+
+func peopleList(people []plexRole) domain.StringList {
+	if len(people) == 0 {
+		return domain.StringList{}
+	}
+
+	names := make(domain.StringList, 0, len(people))
+	for _, person := range people {
+		if person.Tag != "" {
+			names = append(names, person.Tag)
+		}
+	}
+
+	return names
 }
 
 func (v plexVideo) ExternalID() string {

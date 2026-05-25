@@ -49,6 +49,8 @@ type Movie struct {
 	Summary   string     `json:"summary"`
 	Duration  int        `json:"duration"`
 	Genres    StringList `json:"genres" gorm:"type:jsonb;not null;default:'[]'"`
+	Actors    StringList `json:"actors" gorm:"type:jsonb;not null;default:'[]'"`
+	Directors StringList `json:"directors" gorm:"type:jsonb;not null;default:'[]'"`
 	Rating    float64    `json:"rating"`
 	Watched   bool       `json:"watched" gorm:"not null;default:false"`
 	AddedAt   time.Time  `json:"addedAt"`

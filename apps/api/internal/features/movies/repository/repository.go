@@ -32,6 +32,8 @@ func (r *Repository) UpsertMany(movies []domain.Movie) error {
 			"summary",
 			"duration",
 			"genres",
+			"actors",
+			"directors",
 			"rating",
 			"watched",
 			"added_at",

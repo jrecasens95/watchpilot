@@ -7,11 +7,15 @@ import (
 )
 
 type AppConfig struct {
-	Port        string
-	DatabaseURL string
-	PlexURL     string
-	PlexToken   string
-	CORSOrigins string
+	Port           string
+	DatabaseURL    string
+	PlexURL        string
+	PlexToken      string
+	TautulliURL    string
+	TautulliAPIKey string
+	OllamaURL      string
+	OllamaModel    string
+	CORSOrigins    string
 }
 
 var Current AppConfig
@@ -20,11 +24,15 @@ func Load() {
 	loadEnvFiles(".env", "apps/api/.env")
 
 	Current = AppConfig{
-		Port:        getEnv("PORT", "4000"),
-		DatabaseURL: getEnv("DATABASE_URL", "file:watchpilot.db?cache=shared&_fk=1"),
-		PlexURL:     os.Getenv("PLEX_URL"),
-		PlexToken:   os.Getenv("PLEX_TOKEN"),
-		CORSOrigins: getEnv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"),
+		Port:           getEnv("PORT", "4000"),
+		DatabaseURL:    getEnv("DATABASE_URL", "file:watchpilot.db?cache=shared&_fk=1"),
+		PlexURL:        os.Getenv("PLEX_URL"),
+		PlexToken:      os.Getenv("PLEX_TOKEN"),
+		TautulliURL:    os.Getenv("TAUTULLI_URL"),
+		TautulliAPIKey: os.Getenv("TAUTULLI_API_KEY"),
+		OllamaURL:      getEnv("OLLAMA_URL", "http://localhost:11434"),
+		OllamaModel:    getEnv("OLLAMA_MODEL", "llama3.1"),
+		CORSOrigins:    getEnv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"),
 	}
 }
 

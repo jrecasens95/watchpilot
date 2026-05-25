@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"watchpilot/internal/analytics"
 	"watchpilot/internal/features/movies/domain"
 )
 
@@ -28,12 +29,27 @@ type ExplainedRecommendation struct {
 	Explanation string       `json:"explanation"`
 }
 
-type Service struct {
-	movies MovieStore
+type SmartRecommendation struct {
+	Movie      domain.Movie `json:"movie"`
+	Title      string       `json:"title"`
+	Score      int          `json:"score"`
+	Reasons    []string     `json:"reasons"`
+	Confidence string       `json:"confidence"`
 }
 
-func New(movies MovieStore) *Service {
-	return &Service{movies: movies}
+type AnalyticsService interface {
+	Profile(userID string) (analytics.Profile, error)
+	LatestRecommendation(userID string, movieID uint) (*analytics.RecommendationHistory, error)
+	RecordRecommendations(userID string, movieIDs []uint, recommendedAt time.Time) error
+}
+
+type Service struct {
+	movies    MovieStore
+	analytics AnalyticsService
+}
+
+func New(movies MovieStore, analytics AnalyticsService) *Service {
+	return &Service{movies: movies, analytics: analytics}
 }
 
 func (s *Service) Today() ([]domain.Movie, error) {
@@ -85,6 +101,67 @@ func (s *Service) Ask(filters AskFilters) ([]ExplainedRecommendation, error) {
 	return recommendations, nil
 }
 
+func (s *Service) Smart(userID string, limit int) ([]SmartRecommendation, error) {
+	if limit <= 0 {
+		limit = 5
+	}
+	if userID == "" {
+		userID = analytics.DefaultUserID
+	}
+
+	movies, err := s.movies.List()
+	if err != nil {
+		return nil, err
+	}
+
+	profile := analytics.Profile{UserID: userID}
+	if s.analytics != nil {
+		if calculated, err := s.analytics.Profile(userID); err == nil {
+			profile = calculated
+		} else {
+			return nil, err
+		}
+	}
+
+	now := time.Now()
+	recommendations := make([]SmartRecommendation, 0, len(movies))
+	for _, movie := range movies {
+		if movie.Watched {
+			continue
+		}
+
+		score, reasons := s.smartScore(movie, profile, userID, now)
+		recommendations = append(recommendations, SmartRecommendation{
+			Movie:      movie,
+			Title:      movie.Title,
+			Score:      score,
+			Reasons:    reasons,
+			Confidence: confidenceFor(score, len(reasons), profile.WatchSessionCount),
+		})
+	}
+
+	sort.SliceStable(recommendations, func(i, j int) bool {
+		if recommendations[i].Score == recommendations[j].Score {
+			return recommendations[i].Movie.Rating > recommendations[j].Movie.Rating
+		}
+		return recommendations[i].Score > recommendations[j].Score
+	})
+
+	if len(recommendations) > limit {
+		recommendations = recommendations[:limit]
+	}
+
+	if s.analytics != nil {
+		movieIDs := make([]uint, 0, len(recommendations))
+		for _, recommendation := range recommendations {
+			movieIDs = append(movieIDs, recommendation.Movie.ID)
+		}
+		_ = s.analytics.RecordRecommendations(userID, movieIDs, now.UTC())
+	}
+
+	return recommendations, nil
+}
+
 func scoreMovie(movie domain.Movie, filters AskFilters, maxDuration int, requestedGenres []string, moodGenres []string) (float64, []string) {
 	score := movie.Rating
 	reasons := []string{}
@@ -123,6 +200,160 @@ func scoreMovie(movie domain.Movie, filters AskFilters, maxDuration int, request
 	}
 
 	return score, reasons
+}
+
+func (s *Service) smartScore(movie domain.Movie, profile analytics.Profile, userID string, now time.Time) (int, []string) {
+	score := 35.0 + movie.Rating*4
+	reasons := []string{}
+
+	if movie.Rating > 0 {
+		reasons = append(reasons, fmt.Sprintf("Tiene una valoración sólida de %.1f.", movie.Rating))
+	}
+
+	if hasAnyGenre(movie.Genres, normalizeStrings([]string(profile.FavoriteGenres))) {
+		score += 18
+		reasons = append(reasons, fmt.Sprintf("Encaja con tus géneros favoritos: %s.", joinMatches([]string(movie.Genres), []string(profile.FavoriteGenres))))
+	}
+
+	if hasAnyPerson(movie.Actors, profile.FavoriteActors) {
+		score += 10
+		reasons = append(reasons, "Aparecen actores que se repiten en tu historial.")
+	}
+
+	if hasAnyPerson(movie.Directors, profile.FavoriteDirectors) {
+		score += 12
+		reasons = append(reasons, "Sueles ver contenido de directores similares.")
+	}
+
+	if profile.PreferredDuration > 0 && movie.Duration > 0 {
+		diff := abs(movie.Duration - profile.PreferredDuration)
+		if diff <= int((20 * time.Minute).Milliseconds()) {
+			score += 10
+			reasons = append(reasons, "La duración encaja muy bien con lo que sueles terminar.")
+		} else if diff <= int((45 * time.Minute).Milliseconds()) {
+			score += 5
+			reasons = append(reasons, "La duración está cerca de tu patrón habitual.")
+		}
+	}
+
+	if profile.PreferredWatchTime == now.Hour() {
+		score += 7
+		reasons = append(reasons, "Esta hora coincide con tu franja habitual de visionado.")
+	} else if profile.PreferredWatchTime > 0 && abs(profile.PreferredWatchTime-now.Hour()) <= 2 {
+		score += 4
+		reasons = append(reasons, "Es una buena franja para tus hábitos recientes.")
+	}
+
+	if containsString(profile.PreferredWeekdays, now.Weekday().String()) {
+		score += 6
+		reasons = append(reasons, "Este día de la semana suele funcionar bien para ti.")
+	}
+
+	if profile.BingeWatcher && movie.Duration <= int((140*time.Minute).Milliseconds()) {
+		score += 4
+		reasons = append(reasons, "Encaja con sesiones largas sin ser excesiva.")
+	}
+
+	if s.analytics != nil {
+		if latest, err := s.analytics.LatestRecommendation(userID, movie.ID); err == nil && latest != nil {
+			daysSince := now.Sub(latest.RecommendedAt).Hours() / 24
+			if daysSince < 7 {
+				score -= 18
+			} else if daysSince > 30 {
+				score += 5
+				reasons = append(reasons, "Hace tiempo que no te la recomendamos.")
+			}
+		}
+	}
+
+	score += semanticSimilarityPlaceholder(movie, profile)
+	if profile.WatchSessionCount == 0 {
+		reasons = append(reasons, "Aún faltan hábitos reales; usamos rating y biblioteca como base.")
+	}
+	if len(reasons) == 0 {
+		reasons = append(reasons, "Es contenido no visto con buena afinidad general.")
+	}
+
+	if score < 0 {
+		score = 0
+	}
+	if score > 100 {
+		score = 100
+	}
+
+	return int(score + 0.5), reasons
+}
+
+func semanticSimilarityPlaceholder(movie domain.Movie, profile analytics.Profile) float64 {
+	if len(movie.Genres) == 0 || len(profile.FavoriteGenres) == 0 {
+		return 0
+	}
+
+	return 3
+}
+
+func confidenceFor(score int, reasonCount int, watchSessionCount int) string {
+	if score >= 80 && reasonCount >= 3 && watchSessionCount >= 5 {
+		return "high"
+	}
+	if score >= 60 && reasonCount >= 2 {
+		return "medium"
+	}
+
+	return "low"
+}
+
+func hasAnyPerson(people domain.StringList, favorites domain.StringList) bool {
+	normalizedPeople := normalizeStrings([]string(people))
+	normalizedFavorites := normalizeStrings([]string(favorites))
+	for _, person := range normalizedPeople {
+		for _, favorite := range normalizedFavorites {
+			if person == favorite {
+				return true
+			}
+		}
+	}
+
+	return false
+}
+
+func joinMatches(values []string, candidates []string) string {
+	matches := []string{}
+	normalizedCandidates := normalizeStrings(candidates)
+	for _, value := range values {
+		clean := strings.ToLower(strings.TrimSpace(value))
+		for _, candidate := range normalizedCandidates {
+			if clean == candidate {
+				matches = append(matches, value)
+			}
+		}
+	}
+	if len(matches) == 0 {
+		return "tu perfil"
+	}
+	if len(matches) > 2 {
+		matches = matches[:2]
+	}
+
+	return strings.Join(matches, ", ")
+}
+
+func containsString(values []string, wanted string) bool {
+	for _, value := range values {
+		if value == wanted {
+			return true
+		}
+	}
+
+	return false
+}
+
+func abs(value int) int {
+	if value < 0 {
+		return -value
+	}
+
+	return value
 }
 
 func normalizeDuration(value int) int {

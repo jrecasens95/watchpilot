@@ -14,6 +14,7 @@ func RegisterRoutes(app fiber.Router, recommendations *service.Service) {
 	handler := Handler{recommendations: recommendations}
 
 	app.Get("/recommendations/today", handler.today)
+	app.Get("/recommendations/smart", handler.smart)
 	app.Post("/recommendations/ask", handler.ask)
 }
 
@@ -39,6 +40,17 @@ func (h Handler) ask(c *fiber.Ctx) error {
 
 	return c.JSON(fiber.Map{
 		"filters":         filters,
+		"recommendations": recommendations,
+	})
+}
+
+func (h Handler) smart(c *fiber.Ctx) error {
+	recommendations, err := h.recommendations.Smart(c.Query("userId"), c.QueryInt("limit", 5))
+	if err != nil {
+		return fiber.NewError(fiber.StatusInternalServerError, err.Error())
+	}
+
+	return c.JSON(fiber.Map{
 		"recommendations": recommendations,
 	})
 }

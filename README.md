@@ -147,16 +147,28 @@ You can combine profiles with commas:
 COMPOSE_PROFILES=postgres,ollama
 ```
 
-For a registry release, publish the same image as:
+### Releases
+
+Docker images are published to GitHub Container Registry by the GitHub Actions workflow in `.github/workflows/docker.yml`.
+
+To cut a release, create and push a semver tag:
+
+```bash
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+That publishes the image as both:
 
 ```text
-ghcr.io/<owner>/watchpilot:<version>
+ghcr.io/jrecasens95/watchpilot:0.1.0
+ghcr.io/jrecasens95/watchpilot:latest
 ```
 
 Then replace the `build` block in `docker-compose.yml` with:
 
 ```yaml
-image: ghcr.io/<owner>/watchpilot:latest
+image: ghcr.io/jrecasens95/watchpilot:latest
 ```
 
 ## Configuration

@@ -1,6 +1,9 @@
 package server
 
 import (
+	"os"
+	"path/filepath"
+
 	"github.com/gofiber/fiber/v2"
 	"github.com/gofiber/fiber/v2/middleware/cors"
 	"github.com/gofiber/fiber/v2/middleware/logger"
@@ -76,5 +79,24 @@ func New() (*fiber.App, error) {
 	recommendationshttp.RegisterRoutes(app, recommendations, showRecommendations)
 	aihttp.RegisterRoutes(app, aiService, ollamaClient)
 
+	registerWebRoutes(app)
+
 	return app, nil
+}
+
+func registerWebRoutes(app *fiber.App) {
+	webDir := config.Current.WebDir
+	if webDir == "" {
+		return
+	}
+
+	indexPath := filepath.Join(webDir, "index.html")
+	if _, err := os.Stat(indexPath); err != nil {
+		return
+	}
+
+	app.Static("/", webDir)
+	app.Get("*", func(c *fiber.Ctx) error {
+		return c.SendFile(indexPath)
+	})
 }

@@ -5,8 +5,10 @@
   "scripts": {
     "dev:web": "npm run dev --prefix apps/web",
     "build:web": "npm run build --prefix apps/web",
-    "dev:api": "go run ./apps/api/cmd/server",
-    "build:api": "go build ./apps/api/...",
-    "deps:api": "go mod tidy -C apps/api"
+    "dev:api": "go run -C apps/api ./cmd/server",
+    "build:api": "GOCACHE=$PWD/.gocache go build -C apps/api ./...",
+    "test:api": "GOCACHE=$PWD/.gocache go test -C apps/api ./...",
+    "deps:api": "cd apps/api && go mod tidy",
+    "docker:build": "docker build -t watchpilot:local ."
   }
 }

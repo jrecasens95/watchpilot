@@ -2,12 +2,14 @@ package config
 
 import (
 	"bufio"
+	"net/url"
 	"os"
 	"strings"
 )
 
 type AppConfig struct {
 	Port           string
+	WebDir         string
 	DatabaseURL    string
 	PlexURL        string
 	PlexToken      string
@@ -25,12 +27,13 @@ func Load() {
 
 	Current = AppConfig{
 		Port:           getEnv("PORT", "4000"),
+		WebDir:         os.Getenv("WEB_DIR"),
 		DatabaseURL:    getEnv("DATABASE_URL", "file:watchpilot.db?cache=shared&_fk=1"),
-		PlexURL:        os.Getenv("PLEX_URL"),
+		PlexURL:        normalizeContainerURL(os.Getenv("PLEX_URL")),
 		PlexToken:      os.Getenv("PLEX_TOKEN"),
-		TautulliURL:    os.Getenv("TAUTULLI_URL"),
+		TautulliURL:    normalizeContainerURL(os.Getenv("TAUTULLI_URL")),
 		TautulliAPIKey: os.Getenv("TAUTULLI_API_KEY"),
-		OllamaURL:      getEnv("OLLAMA_URL", "http://localhost:11434"),
+		OllamaURL:      normalizeContainerURL(getEnv("OLLAMA_URL", "http://localhost:11434")),
 		OllamaModel:    getEnv("OLLAMA_MODEL", "llama3.1"),
 		CORSOrigins:    getEnv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000"),
 	}
@@ -78,4 +81,26 @@ func loadEnvFile(path string) {
 
 		_ = os.Setenv(key, value)
 	}
+}
+
+func normalizeContainerURL(rawURL string) string {
+	if os.Getenv("WATCHPILOT_CONTAINER") != "true" || strings.TrimSpace(rawURL) == "" {
+		return rawURL
+	}
+
+	parsed, err := url.Parse(rawURL)
+	if err != nil {
+		return rawURL
+	}
+
+	switch parsed.Hostname() {
+	case "localhost", "127.0.0.1", "::1":
+		host := "host.docker.internal"
+		if port := parsed.Port(); port != "" {
+			host += ":" + port
+		}
+		parsed.Host = host
+	}
+
+	return parsed.String()
 }

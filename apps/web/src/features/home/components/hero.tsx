@@ -1,11 +1,9 @@
 export function Hero() {
   return (
     <section>
-      <p className="eyebrow">project-starter</p>
-      <h1>React + Vite starter</h1>
-      <p className="hero-copy">
-        A feature-oriented frontend foundation with explicit public exports and room to scale.
-      </p>
+      <p className="eyebrow">WatchPilot</p>
+      <h1>Plex watch dashboard</h1>
+      <p className="hero-copy">Local-first recommendations for your Plex movies and shows.</p>
     </section>
   );
 }

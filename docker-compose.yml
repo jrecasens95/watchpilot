@@ -1,40 +1,54 @@
 services:
+  watchpilot:
+    build:
+      context: .
+    image: watchpilot:local
+    environment:
+      PORT: "3000"
+      WEB_DIR: /app/web
+      WATCHPILOT_CONTAINER: "true"
+      DATABASE_URL: ${DATABASE_URL:-file:/data/watchpilot.db?cache=shared&_fk=1}
+      PLEX_URL: ${PLEX_URL:-http://host.docker.internal:32400}
+      PLEX_TOKEN: ${PLEX_TOKEN:-}
+      OLLAMA_URL: ${OLLAMA_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.1}
+      TAUTULLI_URL: ${TAUTULLI_URL:-}
+      TAUTULLI_API_KEY: ${TAUTULLI_API_KEY:-}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://127.0.0.1:3000}
+    ports:
+      - "3000:3000"
+    volumes:
+      - watchpilot_data:/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ["ollama"]
+    volumes:
+      - ollama_data:/root/.ollama
+    ports:
+      - "11434:11434"
+    restart: unless-stopped
+
   db:
     image: postgres:16-alpine
+    profiles: ["postgres"]
     environment:
-      POSTGRES_DB: watchpilot
-      POSTGRES_USER: watchpilot
-      POSTGRES_PASSWORD: watchpilot
-    ports:
-      - "5432:5432"
+      POSTGRES_DB: ${POSTGRES_DB:-watchpilot}
+      POSTGRES_USER: ${POSTGRES_USER:-watchpilot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-watchpilot}
     volumes:
-      - postgres_data:/var/lib/postgresql/data
+      - watchpilot_postgres:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U watchpilot -d watchpilot"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-watchpilot} -d ${POSTGRES_DB:-watchpilot}"]
       interval: 5s
       timeout: 5s
       retries: 10
-
-  web:
-    build:
-      context: ./apps/web
-    ports:
-      - "3000:3000"
-
-  api:
-    build:
-      context: ./apps/api
-    environment:
-      PORT: "4000"
-      DATABASE_URL: postgres://watchpilot:watchpilot@db:5432/watchpilot?sslmode=disable
-      PLEX_URL: ${PLEX_URL:-http://host.docker.internal:32400}
-      PLEX_TOKEN: ${PLEX_TOKEN:-}
-      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000,http://127.0.0.1:3000}
-    ports:
-      - "4000:4000"
-    depends_on:
-      db:
-        condition: service_healthy
+    restart: unless-stopped
 
 volumes:
-  postgres_data:
+  watchpilot_data:
+  watchpilot_postgres:
+  ollama_data:

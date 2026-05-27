@@ -1,4 +1,4 @@
-import { Clock3, Film, ListVideo, PlayCircle, Star, Tv } from "lucide-react";
+import { Film, ListVideo, Settings, Sparkles, Star, Tv } from "lucide-react";
 import { Link } from "react-router-dom";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateMessage";
 import { StatCard } from "../components/StatCard";
@@ -19,7 +19,7 @@ export function DashboardPage() {
     return (
       <ErrorState
         title="No se pudo conectar con el backend"
-        description="Revisa que la API esté levantada y que VITE_API_URL apunte al puerto correcto."
+        description="Revisa que la API esté levantada. En Docker, el frontend debe usar el mismo origen de la app."
       />
     );
   }
@@ -34,13 +34,37 @@ export function DashboardPage() {
   const nextShow = [...shows]
     .filter((show) => show.unwatchedEpisodes > 0)
     .sort((a, b) => b.rating - a.rating || a.unwatchedEpisodes - b.unwatchedEpisodes)[0];
+  const hasLibraryData = movies.length > 0 || shows.length > 0;
 
   return (
     <div className="space-y-8">
-      <section className="page-heading">
-        <p className="eyebrow">Panel local</p>
-        <h1>Dashboard</h1>
+      <section className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div className="page-heading">
+          <p className="eyebrow">Panel local</p>
+          <h1>Dashboard</h1>
+        </div>
+        <Link className="secondary-button w-fit" to="/settings">
+          <Settings className="h-4 w-4" />
+          Ajustes
+        </Link>
       </section>
+
+      {!hasLibraryData ? (
+        <section className="rounded-lg border border-cyan-300/20 bg-cyan-300/10 p-5">
+          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+            <div>
+              <p className="text-sm font-semibold text-cyan-100">Primera sincronización pendiente</p>
+              <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-300">
+                Conecta Plex desde Ajustes y sincroniza una biblioteca para activar el panel, recomendaciones y progreso.
+              </p>
+            </div>
+            <Link className="primary-button w-fit" to="/settings">
+              <Sparkles className="h-4 w-4" />
+              Empezar
+            </Link>
+          </div>
+        </section>
+      ) : null}
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
         <StatCard icon={Film} label="Películas" value={movies.length} detail={`${pendingMovies} pendientes`} />

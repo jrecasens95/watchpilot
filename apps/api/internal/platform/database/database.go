@@ -1,7 +1,9 @@
 package database
 
 import (
+	"fmt"
 	"strings"
+	"time"
 
 	"watchpilot/internal/platform/config"
 
@@ -13,14 +15,27 @@ import (
 var DB *gorm.DB
 
 func Connect() error {
+	return ConnectWithRetry(10, 2*time.Second)
+}
+
+func ConnectWithRetry(maxAttempts int, delay time.Duration) error {
 	dialector := dialectorFor(config.Current.DatabaseURL)
-	db, err := gorm.Open(dialector, &gorm.Config{})
-	if err != nil {
-		return err
+	var lastErr error
+
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		db, err := gorm.Open(dialector, &gorm.Config{})
+		if err == nil {
+			DB = db
+			return nil
+		}
+
+		lastErr = err
+		if attempt < maxAttempts {
+			time.Sleep(delay)
+		}
 	}
 
-	DB = db
-	return nil
+	return fmt.Errorf("connect database after %d attempts: %w", maxAttempts, lastErr)
 }
 
 func dialectorFor(databaseURL string) gorm.Dialector {

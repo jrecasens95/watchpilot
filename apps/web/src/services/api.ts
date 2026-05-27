@@ -1,12 +1,16 @@
 import axios from "axios";
 import type { HealthResponse, Library, Movie, SyncMoviesResponse, SyncShowsResponse } from "../types";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:8080";
+const API_URL = import.meta.env.VITE_API_URL ?? "";
 
 export const api = axios.create({
   baseURL: API_URL,
   timeout: 12000
 });
+
+export function getApiBaseUrl() {
+  return API_URL || window.location.origin;
+}
 
 export async function getHealth() {
   const { data } = await api.get<HealthResponse>("/health");

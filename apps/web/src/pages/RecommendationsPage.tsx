@@ -2,8 +2,10 @@ import { useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateMessage";
 import { RecommendationCard } from "../components/RecommendationCard";
 import { useRecommendations } from "../hooks";
+import { useI18n } from "../i18n";
 
 export function RecommendationsPage() {
+  const { t } = useI18n();
   const [selectedMovieId, setSelectedMovieId] = useState<number | null>(null);
   const recommendationsQuery = useRecommendations();
 
@@ -11,18 +13,18 @@ export function RecommendationsPage() {
     <div className="space-y-8">
       <section className="page-heading">
         <p className="eyebrow">WatchPilot</p>
-        <h1>Recomendaciones</h1>
+        <h1>{t("nav.recommendations")}</h1>
       </section>
 
-      {recommendationsQuery.isLoading ? <LoadingState title="Buscando 3 opciones para hoy" /> : null}
+      {recommendationsQuery.isLoading ? <LoadingState title={t("recommendations.loading")} /> : null}
       {recommendationsQuery.isError ? (
         <ErrorState
-          title="No se pudieron cargar recomendaciones"
-          description="Comprueba que el backend esté respondiendo y que haya películas sincronizadas."
+          title={t("dashboard.recommendationsError")}
+          description={t("recommendations.loadErrorDescription")}
         />
       ) : null}
       {!recommendationsQuery.isLoading && !recommendationsQuery.data?.length ? (
-        <EmptyState title="No hay recomendaciones" description="Sincroniza películas o revisa que existan películas no vistas." />
+        <EmptyState title={t("recommendations.emptyTitle")} description={t("recommendations.emptyDescription")} />
       ) : null}
 
       <section className="grid gap-5">

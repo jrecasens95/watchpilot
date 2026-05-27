@@ -1,5 +1,6 @@
 import { Send, Sparkles } from "lucide-react";
 import type { FormEvent } from "react";
+import { useI18n, type TranslationKey } from "../../i18n";
 import type { AiRecommendationPayload } from "../../services/aiService";
 import { MoodSelector } from "./MoodSelector";
 
@@ -19,22 +20,22 @@ type AiPromptBoxProps = {
   onSubmit: () => void;
 };
 
-const quickMoods = [
-  "Estoy cansado",
-  "Algo corto",
-  "Para cenar",
-  "Con mi pareja",
-  "No quiero pensar",
-  "Sorpréndeme",
-  "Algo intenso",
-  "Serie rápida"
-];
+const quickMoodKeys = [
+  "ai.mood.tired",
+  "ai.mood.short",
+  "ai.mood.dinner",
+  "ai.mood.partner",
+  "ai.mood.noThinking",
+  "ai.mood.surprise",
+  "ai.mood.intense",
+  "ai.mood.quickShow"
+] satisfies TranslationKey[];
 
 const durations = [30, 60, 90, 120];
-const contentTypes: Array<{ label: string; value: ContentType }> = [
-  { label: "Película", value: "movie" },
-  { label: "Serie", value: "show" },
-  { label: "Cualquiera", value: "any" }
+const contentTypes: Array<{ labelKey: TranslationKey; value: ContentType }> = [
+  { labelKey: "ai.content.movie", value: "movie" },
+  { labelKey: "ai.content.show", value: "show" },
+  { labelKey: "ai.content.any", value: "any" }
 ];
 
 export function AiPromptBox({
@@ -50,6 +51,9 @@ export function AiPromptBox({
   onContentTypeChange,
   onSubmit
 }: AiPromptBoxProps) {
+  const { t } = useI18n();
+  const quickMoods = quickMoodKeys.map((key) => t(key));
+
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onSubmit();
@@ -58,12 +62,12 @@ export function AiPromptBox({
   return (
     <form onSubmit={handleSubmit} className="rounded-lg border border-slate-800 bg-slate-950/80 p-4 shadow-2xl shadow-black/30 md:p-5">
       <label className="block">
-        <span className="sr-only">¿Qué te apetece ver hoy?</span>
+        <span className="sr-only">{t("ai.promptLabel")}</span>
         <textarea
           className="min-h-32 w-full resize-none rounded-lg border border-slate-700 bg-slate-900/90 px-4 py-4 text-base leading-7 text-white outline-none transition placeholder:text-slate-500 focus:border-cyan-300 focus:ring-2 focus:ring-cyan-300/20"
           value={context}
           onChange={(event) => onContextChange(event.target.value)}
-          placeholder="¿Qué te apetece ver hoy?"
+          placeholder={t("ai.promptPlaceholder")}
           disabled={disabled || isLoading}
         />
       </label>
@@ -108,7 +112,7 @@ export function AiPromptBox({
                     selected ? "bg-slate-100 text-slate-950" : "text-slate-400 hover:text-slate-100"
                   }`}
                 >
-                  {item.label}
+                  {t(item.labelKey)}
                 </button>
               );
             })}
@@ -119,7 +123,7 @@ export function AiPromptBox({
       <div className="mt-5 flex justify-end">
         <button className="primary-button" type="submit" disabled={disabled || isLoading}>
           {isLoading ? <Sparkles className="h-4 w-4 animate-pulse" /> : <Send className="h-4 w-4" />}
-          {isLoading ? "Pensando" : "Preguntar"}
+          {isLoading ? t("ai.thinking") : t("ai.ask")}
         </button>
       </div>
     </form>

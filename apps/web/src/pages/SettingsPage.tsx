@@ -10,10 +10,12 @@ import {
 } from "lucide-react";
 import { ErrorState, LoadingState } from "../components/StateMessage";
 import { usePlexLibraries, useSyncMovies, useSyncShows } from "../hooks";
+import { useI18n } from "../i18n";
 import { getApiBaseUrl, getHealth } from "../services/api";
 import { getAiStatus } from "../services/aiService";
 
 export function SettingsPage() {
+  const { t } = useI18n();
   const healthQuery = useQuery({
     queryKey: ["health"],
     queryFn: getHealth,
@@ -35,8 +37,8 @@ export function SettingsPage() {
   return (
     <div className="space-y-8">
       <section className="page-heading">
-        <p className="eyebrow">Sistema</p>
-        <h1>Ajustes</h1>
+        <p className="eyebrow">{t("settings.eyebrow")}</p>
+        <h1>{t("settings.title")}</h1>
       </section>
 
       <section className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
@@ -46,17 +48,17 @@ export function SettingsPage() {
               <Server className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-white">Backend</h2>
-              <p className="text-sm text-slate-400">Estado de la API local</p>
+              <h2 className="text-lg font-semibold text-white">{t("settings.backendTitle")}</h2>
+              <p className="text-sm text-slate-400">{t("settings.backendDescription")}</p>
             </div>
           </div>
           <div className="mt-5 rounded-lg border border-slate-800 bg-slate-950/60 p-4">
             {healthQuery.isLoading ? (
-              <p className="text-sm text-slate-300">Comprobando estado...</p>
+              <p className="text-sm text-slate-300">{t("settings.checkingStatus")}</p>
             ) : healthQuery.isError ? (
               <div className="flex items-center gap-2 text-rose-200">
                 <XCircle className="h-5 w-5" />
-                <span>No responde</span>
+                <span>{t("settings.noResponse")}</span>
               </div>
             ) : (
               <div className="flex items-center gap-2 text-emerald-200">
@@ -74,7 +76,7 @@ export function SettingsPage() {
             </div>
             <div>
               <h2 className="text-lg font-semibold text-white">API</h2>
-              <p className="text-sm text-slate-400">Origen activo</p>
+              <p className="text-sm text-slate-400">{t("settings.apiOrigin")}</p>
             </div>
           </div>
           <p className="mt-5 break-all rounded-lg border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-300">
@@ -96,38 +98,38 @@ export function SettingsPage() {
               <Bot className="h-5 w-5" />
             </div>
             <div>
-              <h2 className="text-lg font-semibold text-white">IA local</h2>
-              <p className="text-sm text-slate-400">Ollama opcional</p>
+              <h2 className="text-lg font-semibold text-white">{t("settings.localAiTitle")}</h2>
+              <p className="text-sm text-slate-400">{t("settings.ollamaOptional")}</p>
             </div>
           </div>
           <div className="mt-5 space-y-3 rounded-lg border border-slate-800 bg-slate-950/60 p-4 text-sm">
             {aiStatusQuery.isLoading ? (
-              <p className="text-slate-300">Comprobando IA local...</p>
+              <p className="text-slate-300">{t("settings.checkingLocalAi")}</p>
             ) : aiStatusQuery.data?.available ? (
               <div className="flex items-center gap-2 text-emerald-200">
                 <CheckCircle2 className="h-5 w-5" />
-                <span>Disponible</span>
+                <span>{t("settings.available")}</span>
               </div>
             ) : (
               <div className="flex items-center gap-2 text-rose-200">
                 <XCircle className="h-5 w-5" />
-                <span>No disponible</span>
+                <span>{t("settings.unavailable")}</span>
               </div>
             )}
             <dl className="space-y-2 text-slate-300">
               <div>
-                <dt className="text-xs uppercase text-slate-500">URL</dt>
+                <dt className="text-xs uppercase text-slate-500">{t("settings.url")}</dt>
                 <dd className="break-all">
-                  {aiStatusQuery.data?.url ?? "Sin respuesta"}
+                  {aiStatusQuery.data?.url ?? t("settings.noAiResponse")}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs uppercase text-slate-500">Modelo</dt>
-                <dd>{aiStatusQuery.data?.model ?? "Sin configurar"}</dd>
+                <dt className="text-xs uppercase text-slate-500">{t("settings.model")}</dt>
+                <dd>{aiStatusQuery.data?.model ?? t("settings.notConfigured")}</dd>
               </div>
               {aiStatusQuery.data?.error ? (
                 <div>
-                  <dt className="text-xs uppercase text-slate-500">Error</dt>
+                  <dt className="text-xs uppercase text-slate-500">{t("common.error")}</dt>
                   <dd className="break-words text-rose-100">
                     {aiStatusQuery.data.error}
                   </dd>
@@ -140,7 +142,7 @@ export function SettingsPage() {
               onClick={() => void aiStatusQuery.refetch()}
             >
               <RefreshCw className="h-4 w-4" />
-              Verificar IA
+              {t("settings.verifyAi")}
             </button>
           </div>
         </article>
@@ -151,10 +153,10 @@ export function SettingsPage() {
           <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 className="text-lg font-semibold text-white">
-                Bibliotecas Plex
+                {t("settings.plexLibraries")}
               </h2>
               <p className="text-sm text-slate-400">
-                Elige una sección para sincronizar películas o series
+                {t("settings.plexLibrariesDescription")}
               </p>
             </div>
             <button
@@ -163,17 +165,17 @@ export function SettingsPage() {
               onClick={() => void librariesQuery.refetch()}
             >
               <RefreshCw className="h-4 w-4" />
-              Actualizar
+              {t("settings.refresh")}
             </button>
           </div>
 
           {librariesQuery.isLoading ? (
-            <LoadingState title="Cargando bibliotecas Plex" />
+            <LoadingState title={t("settings.loadingPlexLibraries")} />
           ) : null}
           {librariesQuery.isError ? (
             <ErrorState
-              title="No se pudo conectar con Plex"
-              description="Revisa PLEX_URL y PLEX_TOKEN en el backend."
+              title={t("settings.plexErrorTitle")}
+              description={t("settings.plexErrorDescription")}
             />
           ) : null}
 
@@ -183,8 +185,8 @@ export function SettingsPage() {
               const isShowLibrary = library.type === "show";
               const canSync = isMovieLibrary || isShowLibrary;
               const syncLabel = isShowLibrary
-                ? "Sincronizar series"
-                : "Sincronizar películas";
+                ? t("settings.syncShows")
+                : t("settings.syncMovies");
 
               return (
                 <div
@@ -196,7 +198,7 @@ export function SettingsPage() {
                       {library.title}
                     </h3>
                     <p className="text-sm text-slate-400">
-                      Section {library.id} · {library.type}
+                      {t("common.section")} {library.id} · {library.type}
                     </p>
                   </div>
                   <button
@@ -212,10 +214,10 @@ export function SettingsPage() {
                     }}
                   >
                     {isSyncing
-                      ? "Sincronizando..."
+                      ? t("settings.syncing")
                       : canSync
                         ? syncLabel
-                        : "No compatible"}
+                        : t("settings.unsupported")}
                   </button>
                 </div>
               );
@@ -224,24 +226,23 @@ export function SettingsPage() {
 
           {!librariesQuery.isLoading && librariesQuery.data?.length === 0 ? (
             <p className="rounded-lg border border-slate-800 bg-slate-950/60 p-4 text-sm text-slate-400">
-              No hay bibliotecas disponibles.
+              {t("settings.noLibraries")}
             </p>
           ) : null}
 
           {syncMoviesMutation.isSuccess ? (
             <p className="mt-4 rounded-lg border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-200">
-              Sincronización completada: {syncMoviesMutation.data.synced}{" "}
-              películas.
+              {t("settings.moviesSyncComplete", { count: syncMoviesMutation.data.synced })}
             </p>
           ) : null}
           {syncShowsMutation.isSuccess ? (
             <p className="mt-4 rounded-lg border border-emerald-400/20 bg-emerald-400/10 p-3 text-sm text-emerald-200">
-              Sincronización completada: {syncShowsMutation.data.synced} series.
+              {t("settings.showsSyncComplete", { count: syncShowsMutation.data.synced })}
             </p>
           ) : null}
           {syncMoviesMutation.isError || syncShowsMutation.isError ? (
             <p className="mt-4 rounded-lg border border-rose-400/20 bg-rose-400/10 p-3 text-sm text-rose-200">
-              No se pudo sincronizar la biblioteca.
+              {t("settings.syncError")}
             </p>
           ) : null}
         </article>

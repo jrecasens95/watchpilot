@@ -6,6 +6,7 @@ import { AiRecommendationCard } from "../components/ai/AiRecommendationCard";
 import { AiStatusBadge } from "../components/ai/AiStatusBadge";
 import { EmptyState } from "../components/StateMessage";
 import { useRecommendationFeedback } from "../hooks/useRecommendationFeedback";
+import { useI18n } from "../i18n";
 import { getMovies } from "../services/api";
 import { askAiRecommendation, getAiStatus, type AiRecommendationPayload } from "../services/aiService";
 import { getFeedbackStats, type RecommendationFeedbackAction } from "../services/feedbackService";
@@ -14,6 +15,7 @@ import { getShows } from "../services/showService";
 type ContentType = NonNullable<AiRecommendationPayload["contentType"]>;
 
 export function AiRecommendPage() {
+  const { t } = useI18n();
   const [context, setContext] = useState("");
   const [mood, setMood] = useState("");
   const [maxDuration, setMaxDuration] = useState<number | undefined>();
@@ -113,8 +115,8 @@ export function AiRecommendPage() {
       <section className="flex flex-col gap-4 md:flex-row md:items-start md:justify-between">
         <div className="page-heading">
           <p className="eyebrow">WatchPilot AI</p>
-          <h1>IA Recomienda</h1>
-          <p className="max-w-2xl text-sm leading-6 text-slate-400">Qué ver hoy, sin abrir veinte pestañas.</p>
+          <h1>{t("ai.title")}</h1>
+          <p className="max-w-2xl text-sm leading-6 text-slate-400">{t("ai.subtitle")}</p>
         </div>
         <AiStatusBadge status={statusQuery.data} isLoading={statusQuery.isLoading} isError={statusQuery.isError} />
       </section>
@@ -124,7 +126,7 @@ export function AiRecommendPage() {
           <div className="flex gap-3">
             <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" />
             <div>
-              <h2 className="text-base font-semibold text-white">La IA local no está disponible. Revisa Ollama.</h2>
+              <h2 className="text-base font-semibold text-white">{t("ai.unavailableTitle")}</h2>
               {statusQuery.data?.error ? <p className="mt-1 text-sm text-red-100/80">{statusQuery.data.error}</p> : null}
             </div>
           </div>
@@ -153,21 +155,21 @@ export function AiRecommendPage() {
       <section className="rounded-lg border border-slate-800 bg-slate-900/80 p-5">
         <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
-            <p className="eyebrow">Aprendizaje</p>
-            <h2 className="mt-2 text-lg font-semibold text-white">Feedback incorporado</h2>
+            <p className="eyebrow">{t("ai.learningEyebrow")}</p>
+            <h2 className="mt-2 text-lg font-semibold text-white">{t("ai.feedbackTitle")}</h2>
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="rounded-md border border-slate-800 bg-slate-950/50 px-4 py-3">
               <p className="text-lg font-semibold text-white">{feedbackStatsQuery.data?.totalLikes ?? 0}</p>
-              <p className="text-xs text-slate-400">likes</p>
+              <p className="text-xs text-slate-400">{t("ai.likes")}</p>
             </div>
             <div className="rounded-md border border-slate-800 bg-slate-950/50 px-4 py-3">
               <p className="text-lg font-semibold text-white">{feedbackStatsQuery.data?.totalDislikes ?? 0}</p>
-              <p className="text-xs text-slate-400">dislikes</p>
+              <p className="text-xs text-slate-400">{t("ai.dislikes")}</p>
             </div>
             <div className="rounded-md border border-slate-800 bg-slate-950/50 px-4 py-3">
               <p className="text-lg font-semibold text-white">{feedbackStatsQuery.data?.hiddenCount ?? 0}</p>
-              <p className="text-xs text-slate-400">ocultos</p>
+              <p className="text-xs text-slate-400">{t("ai.hidden")}</p>
             </div>
           </div>
         </div>
@@ -180,7 +182,7 @@ export function AiRecommendPage() {
             ))}
           </div>
         ) : (
-          <p className="mt-4 text-sm text-slate-400">Aún no hay géneros favoritos detectados.</p>
+          <p className="mt-4 text-sm text-slate-400">{t("ai.noFavoriteGenres")}</p>
         )}
       </section>
 
@@ -191,14 +193,14 @@ export function AiRecommendPage() {
             <div className="h-2 w-44 overflow-hidden rounded-full bg-slate-800">
               <div className="h-full w-1/2 animate-pulse rounded-full bg-cyan-300" />
             </div>
-            <span className="text-sm font-medium">Consultando tu biblioteca</span>
+            <span className="text-sm font-medium">{t("ai.consultingLibrary")}</span>
           </div>
         </section>
       ) : null}
 
       {recommendationMutation.isError ? (
         <section className="rounded-lg border border-red-400/20 bg-red-400/10 p-5 text-sm text-red-100">
-          La IA local no está disponible. Revisa Ollama.
+          {t("ai.unavailableMessage")}
         </section>
       ) : null}
 
@@ -209,11 +211,11 @@ export function AiRecommendPage() {
           </div>
 
           {recommendations.length === 0 ? (
-            <EmptyState title="Sin recomendaciones" description="Prueba a relajar los filtros o pedir algo más amplio." />
+            <EmptyState title={t("ai.emptyTitle")} description={t("ai.emptyDescription")} />
           ) : null}
 
           {recommendations.length > 0 && visibleRecommendations.length === 0 ? (
-            <EmptyState title="Todas ocultas" description="Vuelve a preguntar para recibir otras opciones." />
+            <EmptyState title={t("ai.allHiddenTitle")} description={t("ai.allHiddenDescription")} />
           ) : null}
 
           <div className="grid gap-5">

@@ -3,12 +3,14 @@ import { useMemo, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateMessage";
 import { ShowCard } from "../components/shows/ShowCard";
 import { useShows } from "../hooks";
+import { useI18n } from "../i18n";
 import type { Show } from "../types";
 
 type StatusFilter = "all" | Show["status"];
 type SortKey = "rating" | "year" | "addedAt" | "episodes";
 
 export function ShowsPage() {
+  const { t } = useI18n();
   const showsQuery = useShows();
   const [search, setSearch] = useState("");
   const [genre, setGenre] = useState("all");
@@ -44,8 +46,8 @@ export function ShowsPage() {
   return (
     <div className="space-y-8">
       <section className="page-heading">
-        <p className="eyebrow">Biblioteca</p>
-        <h1>Series</h1>
+        <p className="eyebrow">{t("movies.eyebrow")}</p>
+        <h1>{t("shows.title")}</h1>
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-900/80 p-4">
@@ -56,12 +58,12 @@ export function ShowsPage() {
               className="form-control pl-10"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar por título o año"
+              placeholder={t("movies.searchPlaceholder")}
               type="search"
             />
           </label>
           <select className="form-control" value={genre} onChange={(event) => setGenre(event.target.value)}>
-            <option value="all">Todos los géneros</option>
+            <option value="all">{t("movies.allGenres")}</option>
             {genres.map((item) => (
               <option key={item} value={item}>
                 {item}
@@ -69,34 +71,34 @@ export function ShowsPage() {
             ))}
           </select>
           <select className="form-control" value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
-            <option value="all">Todas</option>
-            <option value="not_started">No empezadas</option>
-            <option value="in_progress">En curso</option>
-            <option value="completed">Completadas</option>
-            <option value="abandoned">Abandonadas</option>
+            <option value="all">{t("shows.all")}</option>
+            <option value="not_started">{t("shows.notStarted")}</option>
+            <option value="in_progress">{t("shows.inProgress")}</option>
+            <option value="completed">{t("shows.completed")}</option>
+            <option value="abandoned">{t("shows.abandoned")}</option>
           </select>
           <select className="form-control" value={maxEpisodeDuration} onChange={(event) => setMaxEpisodeDuration(event.target.value)}>
-            <option value="all">Cualquier duración</option>
-            <option value="25">Hasta 25 min</option>
-            <option value="45">Hasta 45 min</option>
-            <option value="60">Hasta 60 min</option>
+            <option value="all">{t("shows.anyDuration")}</option>
+            <option value="25">{t("shows.upToMinutes", { count: 25 })}</option>
+            <option value="45">{t("shows.upToMinutes", { count: 45 })}</option>
+            <option value="60">{t("shows.upToMinutes", { count: 60 })}</option>
           </select>
           <select className="form-control" value={sortBy} onChange={(event) => setSortBy(event.target.value as SortKey)}>
-            <option value="rating">Rating</option>
-            <option value="episodes">Episodios pendientes</option>
-            <option value="year">Año</option>
-            <option value="addedAt">Fecha añadida</option>
+            <option value="rating">{t("movies.rating")}</option>
+            <option value="episodes">{t("shows.pendingEpisodes")}</option>
+            <option value="year">{t("movies.year")}</option>
+            <option value="addedAt">{t("movies.addedAt")}</option>
           </select>
         </div>
       </section>
 
-      {showsQuery.isLoading ? <LoadingState title="Cargando series" /> : null}
-      {showsQuery.isError ? <ErrorState title="No se pudo cargar la biblioteca" description="El backend no respondió a GET /shows." /> : null}
+      {showsQuery.isLoading ? <LoadingState title={t("shows.loading")} /> : null}
+      {showsQuery.isError ? <ErrorState title={t("movies.loadErrorTitle")} description={t("shows.loadErrorDescription")} /> : null}
       {!showsQuery.isLoading && shows.length === 0 ? (
-        <EmptyState title="No hay series" description="Sincroniza una biblioteca Plex de tipo show desde Ajustes." />
+        <EmptyState title={t("shows.emptyTitle")} description={t("shows.emptyDescription")} />
       ) : null}
       {!showsQuery.isLoading && shows.length > 0 && filteredShows.length === 0 ? (
-        <EmptyState title="Sin resultados" description="Prueba con otro buscador o filtro." />
+        <EmptyState title={t("movies.noResultsTitle")} description={t("movies.noResultsDescription")} />
       ) : null}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5">

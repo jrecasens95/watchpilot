@@ -1,8 +1,11 @@
 import { Hero } from "../components";
 import { FeatureShell } from "../../../shared/components";
 import { useDocumentTitle } from "../../../shared/hooks";
+import { useI18n } from "../../../i18n";
 
 export function HomePage() {
+  const { t } = useI18n();
+
   useDocumentTitle("watchpilot");
 
   return (
@@ -10,12 +13,12 @@ export function HomePage() {
       <Hero />
       <section className="card-grid">
         <article className="card">
-          <h2>Feature-first structure</h2>
-          <p>Pages, components, hooks, and utilities can grow behind explicit module exports.</p>
+          <h2>{t("home.featureStructureTitle")}</h2>
+          <p>{t("home.featureStructureCopy")}</p>
         </article>
         <article className="card">
-          <h2>Public API by design</h2>
-          <p>Import from folder indexes instead of reaching into internals across the app.</p>
+          <h2>{t("home.publicApiTitle")}</h2>
+          <p>{t("home.publicApiCopy")}</p>
         </article>
       </section>
     </FeatureShell>

@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { AlertCircle, Film, Loader2 } from "lucide-react";
+import { useI18n } from "../i18n";
 
 type StateMessageProps = {
   title: string;
@@ -7,11 +8,13 @@ type StateMessageProps = {
   children?: ReactNode;
 };
 
-export function LoadingState({ title = "Cargando" }: Partial<StateMessageProps>) {
+export function LoadingState({ title }: Partial<StateMessageProps>) {
+  const { t } = useI18n();
+
   return (
     <div className="state-card">
       <Loader2 className="h-6 w-6 animate-spin text-cyan-300" />
-      <p>{title}</p>
+      <p>{title ?? t("common.loading")}</p>
     </div>
   );
 }

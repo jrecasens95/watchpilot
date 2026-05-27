@@ -1,4 +1,5 @@
 import { AlertTriangle, Cpu, Loader2 } from "lucide-react";
+import { useI18n } from "../../i18n";
 import type { AiStatus } from "../../services/aiService";
 
 type AiStatusBadgeProps = {
@@ -8,11 +9,13 @@ type AiStatusBadgeProps = {
 };
 
 export function AiStatusBadge({ status, isLoading = false, isError = false }: AiStatusBadgeProps) {
+  const { t } = useI18n();
+
   if (isLoading) {
     return (
       <div className="inline-flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-900/80 px-3 py-2 text-sm text-slate-300">
         <Loader2 className="h-4 w-4 animate-spin text-cyan-200" />
-        Comprobando IA local
+        {t("ai.statusChecking")}
       </div>
     );
   }
@@ -27,7 +30,7 @@ export function AiStatusBadge({ status, isLoading = false, isError = false }: Ai
     >
       {available ? <Cpu className="h-4 w-4 shrink-0" /> : <AlertTriangle className="h-4 w-4 shrink-0" />}
       <span className="truncate">
-        {available ? "IA activa" : "IA no disponible"}
+        {available ? t("ai.statusActive") : t("ai.statusUnavailable")}
         {status?.model ? ` · ${status.model}` : ""}
         {!available && status?.error ? ` · ${status.error}` : ""}
       </span>

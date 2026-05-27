@@ -3,12 +3,14 @@ import { useMemo, useState } from "react";
 import { EmptyState, ErrorState, LoadingState } from "../components/StateMessage";
 import { MovieCard } from "../components/MovieCard";
 import { useMovies } from "../hooks";
+import { useI18n } from "../i18n";
 import type { Movie } from "../types";
 
 type WatchedFilter = "all" | "watched" | "unwatched";
 type SortKey = "rating" | "duration" | "year" | "addedAt";
 
 export function MoviesPage() {
+  const { t } = useI18n();
   const moviesQuery = useMovies();
   const [search, setSearch] = useState("");
   const [genre, setGenre] = useState("all");
@@ -42,8 +44,8 @@ export function MoviesPage() {
   return (
     <div className="space-y-8">
       <section className="page-heading">
-        <p className="eyebrow">Biblioteca</p>
-        <h1>Películas</h1>
+        <p className="eyebrow">{t("movies.eyebrow")}</p>
+        <h1>{t("movies.title")}</h1>
       </section>
 
       <section className="rounded-lg border border-slate-800 bg-slate-900/80 p-4">
@@ -54,12 +56,12 @@ export function MoviesPage() {
               className="form-control pl-10"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
-              placeholder="Buscar por título o año"
+              placeholder={t("movies.searchPlaceholder")}
               type="search"
             />
           </label>
           <select className="form-control" value={genre} onChange={(event) => setGenre(event.target.value)}>
-            <option value="all">Todos los géneros</option>
+            <option value="all">{t("movies.allGenres")}</option>
             {genres.map((item) => (
               <option key={item} value={item}>
                 {item}
@@ -67,28 +69,28 @@ export function MoviesPage() {
             ))}
           </select>
           <select className="form-control" value={watched} onChange={(event) => setWatched(event.target.value as WatchedFilter)}>
-            <option value="all">Todas</option>
-            <option value="unwatched">No vistas</option>
-            <option value="watched">Vistas</option>
+            <option value="all">{t("movies.all")}</option>
+            <option value="unwatched">{t("movies.unwatched")}</option>
+            <option value="watched">{t("movies.watched")}</option>
           </select>
           <select className="form-control" value={sortBy} onChange={(event) => setSortBy(event.target.value as SortKey)}>
-            <option value="rating">Rating</option>
-            <option value="duration">Duración</option>
-            <option value="year">Año</option>
-            <option value="addedAt">Fecha añadida</option>
+            <option value="rating">{t("movies.rating")}</option>
+            <option value="duration">{t("movies.duration")}</option>
+            <option value="year">{t("movies.year")}</option>
+            <option value="addedAt">{t("movies.addedAt")}</option>
           </select>
         </div>
       </section>
 
-      {moviesQuery.isLoading ? <LoadingState title="Cargando películas" /> : null}
+      {moviesQuery.isLoading ? <LoadingState title={t("movies.loading")} /> : null}
       {moviesQuery.isError ? (
-        <ErrorState title="No se pudo cargar la biblioteca" description="El backend no respondió a GET /movies." />
+        <ErrorState title={t("movies.loadErrorTitle")} description={t("movies.loadErrorDescription")} />
       ) : null}
       {!moviesQuery.isLoading && movies.length === 0 ? (
-        <EmptyState title="Biblioteca vacía" description="Sincroniza una biblioteca Plex desde Ajustes." />
+        <EmptyState title={t("movies.emptyTitle")} description={t("movies.emptyDescription")} />
       ) : null}
       {!moviesQuery.isLoading && movies.length > 0 && filteredMovies.length === 0 ? (
-        <EmptyState title="Sin resultados" description="Prueba con otro buscador o filtro." />
+        <EmptyState title={t("movies.noResultsTitle")} description={t("movies.noResultsDescription")} />
       ) : null}
 
       <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-5">

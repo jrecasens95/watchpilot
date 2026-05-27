@@ -1,17 +1,20 @@
 import type { PropsWithChildren } from "react";
 import { NavLink } from "react-router-dom";
 import { BrainCircuit, Clapperboard, Film, LayoutDashboard, Settings, Sparkles, Tv } from "lucide-react";
+import { languages, type TranslationKey, useI18n } from "../i18n";
 
 const navItems = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard },
-  { to: "/ai", label: "IA Recomienda", icon: BrainCircuit },
-  { to: "/recommendations", label: "Recomendaciones", icon: Sparkles },
-  { to: "/movies", label: "Películas", icon: Film },
-  { to: "/shows", label: "Series", icon: Tv },
-  { to: "/settings", label: "Ajustes", icon: Settings }
-];
+  { to: "/", labelKey: "nav.dashboard", icon: LayoutDashboard },
+  { to: "/ai", labelKey: "nav.ai", icon: BrainCircuit },
+  { to: "/recommendations", labelKey: "nav.recommendations", icon: Sparkles },
+  { to: "/movies", labelKey: "nav.movies", icon: Film },
+  { to: "/shows", labelKey: "nav.shows", icon: Tv },
+  { to: "/settings", labelKey: "nav.settings", icon: Settings }
+] satisfies Array<{ to: string; labelKey: TranslationKey; icon: typeof LayoutDashboard }>;
 
 export function AppLayout({ children }: PropsWithChildren) {
+  const { language, setLanguage, t } = useI18n();
+
   return (
     <div className="min-h-screen bg-[#0f172a] text-slate-100">
       <aside className="fixed inset-x-0 top-0 z-20 border-b border-slate-800 bg-slate-950/95 px-4 py-3 backdrop-blur lg:inset-y-0 lg:right-auto lg:w-72 lg:border-b-0 lg:border-r lg:px-5 lg:py-6">
@@ -21,9 +24,24 @@ export function AppLayout({ children }: PropsWithChildren) {
           </div>
           <div>
             <p className="text-lg font-semibold text-white">WatchPilot</p>
-            <p className="text-xs text-slate-500">Plex watch dashboard</p>
+            <p className="text-xs text-slate-500">{t("app.tagline")}</p>
           </div>
         </div>
+        <label className="mt-4 block">
+          <span className="sr-only">{t("language.label")}</span>
+          <select
+            className="form-control h-10 text-sm"
+            value={language}
+            onChange={(event) => setLanguage(event.target.value as typeof language)}
+            aria-label={t("language.label")}
+          >
+            {languages.map((item) => (
+              <option key={item.code} value={item.code}>
+                {item.label}
+              </option>
+            ))}
+          </select>
+        </label>
         <nav className="mt-4 flex gap-2 overflow-x-auto lg:mt-8 lg:flex-col lg:overflow-visible">
           {navItems.map((item) => (
             <NavLink
@@ -37,7 +55,7 @@ export function AppLayout({ children }: PropsWithChildren) {
               }
             >
               <item.icon className="h-4 w-4" />
-              {item.label}
+              {t(item.labelKey)}
             </NavLink>
           ))}
         </nav>
